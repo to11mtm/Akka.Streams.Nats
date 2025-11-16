@@ -1,0 +1,30 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net8.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <PackageReference Include="Akka.Streams" Version="1.5.55" />
+      <PackageReference Include="NATS.Client.JetStream" Version="2.6.11" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <Compile Remove="AkkaStreamsExtensions\**" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <EmbeddedResource Remove="AkkaStreamsExtensions\**" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <None Remove="AkkaStreamsExtensions\**" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <ProjectReference Include="..\Akka.Streams.Nats.Shared\Akka.Streams.Nats.Shared.csproj" />
+    </ItemGroup>
+
+</Project>
