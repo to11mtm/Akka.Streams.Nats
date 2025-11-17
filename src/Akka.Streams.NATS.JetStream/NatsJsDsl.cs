@@ -96,6 +96,84 @@ public static class JetStream
     }
 
     /// <summary>
+    /// Creates a Source that consumes messages from a JetStream stream using an ORDERED consumer~! 🎯✨
+    /// Ordered consumers guarantee exactly-once, in-order delivery with automatic ack management! uwu~
+    /// </summary>
+    /// <typeparam name="T">The type to deserialize message data into! 🌸</typeparam>
+    /// <param name="connection">The NATS connection to use (must be connected!) ✨</param>
+    /// <param name="stream">The name of the JetStream stream! 📦</param>
+    /// <param name="serializer">Optional serializer for custom types~! uwu</param>
+    /// <param name="opts">Optional ordered consumer configuration! 🎀</param>
+    /// <param name="consumeOpts">Optional consumer consume options! 🎀</param>
+    /// <param name="jsOpts">Optional JetStream options! 🌸</param>
+    /// <param name="cancellationToken">Optional cancellation token to stop consuming! (◕‿◕)♡</param>
+    /// <returns>A Source that emits JetStream messages in order with automatic acks! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
+    /// <example>
+    /// var source = DSL.ConsumeOrdered&lt;OrderEvent&gt;(connection, "ORDERS");
+    /// source
+    ///   .RunForeach(msg => {
+    ///     ProcessOrder(msg.Data);
+    ///     // No need to manually ack - ordered consumers handle it automatically! ✨
+    ///   }, materializer);
+    /// </example>
+    /// <remarks>
+    /// CopilotNotes: Uses CreateOrderedConsumerAsync which creates an ephemeral consumer with ordering guarantees!
+    /// Ordered consumers automatically handle acknowledgments, redelivery on failures, and sequence gaps! (◕‿◕)♡
+    /// Perfect for when you NEED messages in exact order and don't want to manage acks yourself! uwu~
+    /// The consumer is auto-deleted when the stream completes or errors! 🧹✨
+    /// </remarks>
+    public static Source<NatsJSMsg<T>, NotUsed> ConsumeOrdered<T>(
+        INatsConnection connection,
+        string stream,
+        INatsDeserialize<T>? serializer = null,
+        NatsJSOrderedConsumerOpts? opts = null,
+        NatsJSConsumeOpts? consumeOpts = null,
+        NatsJSOpts? jsOpts = null,
+        CancellationToken cancellationToken = default)
+    {
+        return Source.UnfoldResourceAsync<NatsJSMsg<T>, (INatsJSConsumer, IAsyncEnumerator<NatsJSMsg<T>>)>(
+            // Create: Set up the JetStream context and create an ordered consumer~! ✨
+            create: async () =>
+            {
+                var js = jsOpts == null 
+                    ? new NatsJSOpts(connection.Opts) 
+                    : jsOpts;
+                
+                var jsContext = new NatsJSContext(connection, js);
+                
+                // Create an ordered consumer instance~! (◕‿◕)♡
+                var consumerInstance = await jsContext.CreateOrderedConsumerAsync(stream, opts, cancellationToken);
+                
+                // Start consuming from the ordered consumer~! ✨
+                var messages = consumerInstance.ConsumeAsync(serializer, consumeOpts, cancellationToken);
+                var enumerator = messages.GetAsyncEnumerator(cancellationToken);
+                
+                return (consumerInstance, enumerator);
+            },
+            // Read: Pull the next message from the ordered consumer! uwu~
+            read: async state =>
+            {
+                var (_, enumerator) = state;
+                
+                if (await enumerator.MoveNextAsync())
+                {
+                    return Option<NatsJSMsg<T>>.Create(enumerator.Current);
+                }
+                
+                return Option<NatsJSMsg<T>>.None;
+            },
+            // Close: Clean up the consumer! 🧹✨
+            close: async state =>
+            {
+                var (_, enumerator) = state;
+                
+                await enumerator.DisposeAsync();
+                // Ordered consumer is ephemeral and auto-cleaned by NATS! uwu~
+                return Done.Instance;
+            });
+    }
+
+    /// <summary>
     /// Creates a Source that fetches a specific number of messages from a JetStream consumer~! 📨✨
     /// Perfect for batch processing! Completes when all messages are fetched! uwu~
     /// </summary>

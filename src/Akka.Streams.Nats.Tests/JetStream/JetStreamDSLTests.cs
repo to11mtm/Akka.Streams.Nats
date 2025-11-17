@@ -111,6 +111,157 @@ public class JetStreamDSLTests : IClassFixture<KeyValueStore.NatsJetStreamDocker
     }
 
     [Fact]
+    public async Task ConsumeOrdered_Should_Receive_Messages_In_Order()
+    {
+        // Setup stream without needing a durable consumer~! (◕‿◕)✨
+        var (stream, _, subject) = NewIds("orderedcons");
+        var js = new NatsJSContext(_connection!);
+        await js.CreateStreamAsync(new StreamConfig
+        {
+            Name = stream,
+            Subjects = new[] { subject }
+        });
+
+        // Publish some messages before subscribing! uwu~
+        await _connection!.PublishAsync(subject, "m1");
+        await _connection.PublishAsync(subject, "m2");
+        await _connection.PublishAsync(subject, "m3");
+
+        // Use our kawaii ConsumeOrdered DSL~! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧
+        var src = ConsumeOrdered(_connection!, stream,
+            serializer: NatsJsonSerializer<string>.Default);
+
+        var received = await src
+            .Take(3)
+            .Select(msg => msg.Data!) // No manual acking needed! ✨
+            .RunWith(Sink.Seq<string>(), _materializer!);
+
+        // Verify ordering is perfect~! (◕‿◕)♡
+        Assert.Equal(3, received.Count);
+        Assert.Equal("m1", received[0]);
+        Assert.Equal("m2", received[1]);
+        Assert.Equal("m3", received[2]);
+    }
+
+    [Fact]
+    public async Task ConsumeOrdered_Should_Handle_Complex_Types()
+    {
+        // Setup stream for ordered consumption! ✨
+        var (stream, _, subject) = NewIds("orderedcomplex");
+        var js = new NatsJSContext(_connection!);
+        await js.CreateStreamAsync(new StreamConfig
+        {
+            Name = stream,
+            Subjects = new[] { subject }
+        });
+
+        // Publish test messages with complex types~! uwu~
+        var messages = new[]
+        {
+            new TestMessage(1, "first"),
+            new TestMessage(2, "second"),
+            new TestMessage(3, "third"),
+            new TestMessage(4, "fourth")
+        };
+
+        foreach (var msg in messages)
+        {
+            await _connection!.PublishAsync(subject, msg, serializer: NatsJsonSerializer<TestMessage>.Default);
+        }
+
+        // Consume with ordered consumer! (◕‿◕)✨
+        var src = ConsumeOrdered<TestMessage>(_connection!, stream,
+            serializer: NatsJsonSerializer<TestMessage>.Default);
+
+        var received = await src
+            .Take(4)
+            .Select(msg => msg.Data!)
+            .RunWith(Sink.Seq<TestMessage>(), _materializer!);
+
+        // Verify perfect ordering and data integrity~! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧
+        Assert.Equal(4, received.Count);
+        for (int i = 0; i < 4; i++)
+        {
+            Assert.Equal(i + 1, received[i].Id);
+            Assert.Equal(messages[i].Text, received[i].Text);
+        }
+    }
+
+    [Fact]
+    public async Task ConsumeOrdered_Should_Work_With_Custom_Options()
+    {
+        // Setup stream! ✨
+        var (stream, _, subject) = NewIds("orderedopts");
+        var js = new NatsJSContext(_connection!);
+        await js.CreateStreamAsync(new StreamConfig
+        {
+            Name = stream,
+            Subjects = new[] { subject }
+        });
+
+        // Publish some messages! uwu~
+        await _connection!.PublishAsync(subject, "opt1");
+        await _connection.PublishAsync(subject, "opt2");
+        await _connection.PublishAsync(subject, "opt3");
+
+        // Use ordered consumer with custom options~! (◕‿◕)♡
+        var orderedOpts = new NatsJSOrderedConsumerOpts
+        {
+            // Start from the beginning! ✨
+            FilterSubjects = new[] { subject }
+        };
+
+        var src = ConsumeOrdered(_connection!, stream,
+            serializer: NatsJsonSerializer<string>.Default,
+            opts: orderedOpts);
+
+        var received = await src
+            .Take(3)
+            .Select(msg => msg.Data!)
+            .RunWith(Sink.Seq<string>(), _materializer!);
+
+        Assert.Equal(3, received.Count);
+        Assert.Contains("opt1", received);
+        Assert.Contains("opt2", received);
+        Assert.Contains("opt3", received);
+    }
+
+    [Fact]
+    public async Task ConsumeOrdered_Should_Guarantee_Sequential_Sequence_Numbers()
+    {
+        // Setup stream for sequence verification! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧
+        var (stream, _, subject) = NewIds("orderedseq");
+        var js = new NatsJSContext(_connection!);
+        await js.CreateStreamAsync(new StreamConfig
+        {
+            Name = stream,
+            Subjects = new[] { subject }
+        });
+
+        // Publish 10 messages! ✨
+        for (int i = 1; i <= 10; i++)
+        {
+            await _connection!.PublishAsync(subject, $"seq-{i}");
+        }
+
+        // Consume and verify sequence numbers are perfectly sequential~! uwu~
+        var src = ConsumeOrdered(_connection!, stream,
+            serializer: NatsJsonSerializer<string>.Default);
+
+        var sequences = await src
+            .Take(10)
+            .Select(msg => msg.Metadata?.Sequence.Stream ?? 0)
+            .RunWith(Sink.Seq<ulong>(), _materializer!);
+
+        // Verify perfect sequence! (◕‿◕)♡
+        Assert.Equal(10, sequences.Count);
+        for (ulong i = 1; i <= 10; i++)
+        {
+            Assert.Equal(i, sequences[(int)i - 1]);
+        }
+    }
+
+    [Fact]
     public async Task Fetch_Should_Return_MaxMsgs_And_Complete()
     {
         var (stream, durable, subject) = NewIds("fetch");
