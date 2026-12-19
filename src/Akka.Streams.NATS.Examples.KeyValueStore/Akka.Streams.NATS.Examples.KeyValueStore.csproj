@@ -1,0 +1,19 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net8.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Akka.Streams" Version="1.5.55" />
+        <PackageReference Include="NATS.Client.KeyValueStore" Version="2.6.11" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\Akka.Streams.NATS.KeyValueStore\Akka.Streams.NATS.KeyValueStore.csproj" />
+        <ProjectReference Include="..\Akka.Streams.Nats.Shared\Akka.Streams.Nats.Shared.csproj" />
+    </ItemGroup>
+
+</Project>

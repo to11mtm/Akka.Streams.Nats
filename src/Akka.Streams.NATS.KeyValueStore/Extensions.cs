@@ -136,6 +136,76 @@ public static class SourceExtensions
     }
 
     #endregion
+
+    #region KV TryUpdate With Retry Extensions
+
+    /// <summary>
+    /// Performs a KV TryUpdate with automatic retries using a fixed key~! 🔄✨
+    /// </summary>
+    public static Source<TOut, TMat> KvTryUpdateWithRetry<TIn, TMat, TMsg, TOut>(
+        this Source<TIn, TMat> source,
+        INatsConnection connection,
+        string storeName,
+        string key,
+        Func<TIn, TMsg> mapMsg,
+        Func<TIn, ulong> revisionSelector,
+        Func<KvRetryContext<TIn, TMsg>, Task<KvRetryDecision<TMsg>>> onRetryDecision,
+        Func<TIn, NatsResult<ulong>, TOut> mapOutput,
+        int maxRetries = 3,
+        INatsSerializer<TMsg>? serializer = null,
+        NatsJSOpts? jsOpts = null,
+        NatsKVOpts? kvOpts = null,
+        CancellationToken cancellationToken = default)
+    {
+        return source.Via(NatsKVDsl.KvTryUpdateWithRetry(
+            connection,
+            storeName,
+            key,
+            mapMsg,
+            revisionSelector,
+            onRetryDecision,
+            mapOutput,
+            maxRetries,
+            serializer,
+            jsOpts,
+            kvOpts,
+            cancellationToken));
+    }
+
+    /// <summary>
+    /// Performs a KV TryUpdate with automatic retries with dynamic key selection~! 🔄✨
+    /// </summary>
+    public static Source<TOut, TMat> KvTryUpdateWithRetryDynamic<TIn, TMat, TMsg, TOut>(
+        this Source<TIn, TMat> source,
+        INatsConnection connection,
+        string storeName,
+        Func<TIn, string> keySelector,
+        Func<TIn, TMsg> mapMsg,
+        Func<TIn, ulong> revisionSelector,
+        Func<KvRetryContext<TIn, TMsg>, Task<KvRetryDecision<TMsg>>> onRetryDecision,
+        Func<TIn, NatsResult<ulong>, TOut> mapOutput,
+        int maxRetries = 3,
+        INatsSerializer<TMsg>? serializer = null,
+        NatsJSOpts? jsOpts = null,
+        NatsKVOpts? kvOpts = null,
+        CancellationToken cancellationToken = default)
+    {
+        return source.Via(NatsKVDsl.KvTryUpdateWithRetryDynamic(
+            connection,
+            storeName,
+            keySelector,
+            mapMsg,
+            revisionSelector,
+            onRetryDecision,
+            mapOutput,
+            maxRetries,
+            serializer,
+            jsOpts,
+            kvOpts,
+            cancellationToken));
+    }
+
+    #endregion
 }
 
 /// <summary>
@@ -255,6 +325,76 @@ public static class FlowExtensions
             mapMsg,
             revisionSelector,
             mapOutput,
+            serializer,
+            jsOpts,
+            kvOpts,
+            cancellationToken), Keep.Left);
+    }
+
+    #endregion
+
+    #region KV TryUpdate With Retry Extensions
+
+    /// <summary>
+    /// Performs a KV TryUpdate with automatic retries using a fixed key~! 🔄✨
+    /// </summary>
+    public static Flow<TIn, TOut, TMat> KvTryUpdateWithRetry<TIn, TOut, TMat, TMsg>(
+        this Flow<TIn, TIn, TMat> flow,
+        INatsConnection connection,
+        string storeName,
+        string key,
+        Func<TIn, TMsg> mapMsg,
+        Func<TIn, ulong> revisionSelector,
+        Func<KvRetryContext<TIn, TMsg>, Task<KvRetryDecision<TMsg>>> onRetryDecision,
+        Func<TIn, NatsResult<ulong>, TOut> mapOutput,
+        int maxRetries = 3,
+        INatsSerializer<TMsg>? serializer = null,
+        NatsJSOpts? jsOpts = null,
+        NatsKVOpts? kvOpts = null,
+        CancellationToken cancellationToken = default)
+    {
+        return flow.ViaMaterialized(NatsKVDsl.KvTryUpdateWithRetry(
+            connection,
+            storeName,
+            key,
+            mapMsg,
+            revisionSelector,
+            onRetryDecision,
+            mapOutput,
+            maxRetries,
+            serializer,
+            jsOpts,
+            kvOpts,
+            cancellationToken), Keep.Left);
+    }
+
+    /// <summary>
+    /// Performs a KV TryUpdate with automatic retries with dynamic key selection~! 🔄✨
+    /// </summary>
+    public static Flow<TIn, TOut, TMat> KvTryUpdateWithRetryDynamic<TIn, TOut, TMat, TMsg>(
+        this Flow<TIn, TIn, TMat> flow,
+        INatsConnection connection,
+        string storeName,
+        Func<TIn, string> keySelector,
+        Func<TIn, TMsg> mapMsg,
+        Func<TIn, ulong> revisionSelector,
+        Func<KvRetryContext<TIn, TMsg>, Task<KvRetryDecision<TMsg>>> onRetryDecision,
+        Func<TIn, NatsResult<ulong>, TOut> mapOutput,
+        int maxRetries = 3,
+        INatsSerializer<TMsg>? serializer = null,
+        NatsJSOpts? jsOpts = null,
+        NatsKVOpts? kvOpts = null,
+        CancellationToken cancellationToken = default)
+    {
+        return flow.ViaMaterialized(NatsKVDsl.KvTryUpdateWithRetryDynamic(
+            connection,
+            storeName,
+            keySelector,
+            mapMsg,
+            revisionSelector,
+            onRetryDecision,
+            mapOutput,
+            maxRetries,
             serializer,
             jsOpts,
             kvOpts,
