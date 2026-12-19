@@ -1,4 +1,4 @@
-﻿# Akka.Streams.Nats.JetStream 🚀✨
+# Akka.Streams.Nats.JetStream 🚀✨
 
 Super kawaii DSL for integrating NATS JetStream with Akka.Streams~! uwu
 
@@ -251,7 +251,7 @@ When you publish to JetStream, you get a `PubAckResponse` that contains:
 ## Requirements ⚙️
 
 - .NET 8.0+
-- Akka.Streams 1.6.0-beta10+
+- Akka.Streams 1.5.76+
 - NATS.Client.JetStream 3.4.1+
 - A NATS server with JetStream enabled! 🚀
 

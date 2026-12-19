@@ -11,7 +11,12 @@
 
 `GlutenFree.Akka.Streams.Nats.Shared` holds code the others share. You don't need to reference it yourself.
 
-The packages are prereleases. They need .NET 10, Akka.Streams 1.6 (beta) and NATS.Net 3.4 or later.
+The packages are prereleases and come in two lines. Both need NATS.Net 3.4 or later.
+
+| Package version | Branch | Akka.Streams | .NET |
+| --- | --- | --- | --- |
+| 0.1.x | `main` | 1.5 | 8 or later |
+| 0.2.x | `akka-1.6` | 1.6 (beta) | 10 or later |
 
 ## Publish and subscribe
 
@@ -80,7 +85,7 @@ await NatsKVDsl.WatchPattern<string>(connection, "settings", "app.>")
 
 ## Building
 
-You need the .NET 10 SDK, and Docker for the tests.
+You need the .NET 10 SDK, the .NET 8 runtime, and Docker for the tests.
 
 ```shell
 cd src
