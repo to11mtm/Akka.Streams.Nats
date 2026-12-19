@@ -1,4 +1,4 @@
-﻿using Akka.Streams.Dsl;
+using Akka.Streams.Dsl;
 using NATS.Client.Core;
 using NATS.Client.JetStream;
 using NATS.Client.JetStream.Models;
@@ -33,6 +33,7 @@ public static class SourceExtensions
     /// <param name="serializer">Optional serializer</param>
     /// <param name="opts">Optional publish options</param>
     /// <param name="jsOpts">Optional JetStream options</param>
+    /// <param name="failOnRejection">Fail the stream when the server rejects a message. Defaults to true.</param>
     /// <param name="cancellationToken">Optional cancellation token</param>
     /// <returns>A source that emits mapped outputs after publishing! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
     public static Source<TOut, TMat> JsPublish<TIn, TMat, TMsg, TOut>(
@@ -44,6 +45,7 @@ public static class SourceExtensions
         INatsSerialize<TMsg>? serializer = null,
         NatsJSPubOpts? opts = null,
         NatsJSOpts? jsOpts = null,
+        bool failOnRejection = true,
         CancellationToken cancellationToken = default)
     {
         return source.Via(JetStream.JsPublish(
@@ -54,6 +56,7 @@ public static class SourceExtensions
             serializer,
             opts,
             jsOpts,
+            failOnRejection,
             cancellationToken));
     }
 
@@ -72,6 +75,7 @@ public static class SourceExtensions
     /// <param name="serializer">Optional serializer</param>
     /// <param name="opts">Optional publish options</param>
     /// <param name="jsOpts">Optional JetStream options</param>
+    /// <param name="failOnRejection">Fail the stream when the server rejects a message. Defaults to true.</param>
     /// <param name="cancellationToken">Optional cancellation token</param>
     /// <returns>A source that emits mapped outputs with dynamic routing! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
     public static Source<TOut, TMat> JsPublishDynamic<TIn, TMat, TMsg, TOut>(
@@ -83,6 +87,7 @@ public static class SourceExtensions
         INatsSerialize<TMsg>? serializer = null,
         NatsJSPubOpts? opts = null,
         NatsJSOpts? jsOpts = null,
+        bool failOnRejection = true,
         CancellationToken cancellationToken = default)
     {
         return source.Via(JetStream.JsPublishDynamic(
@@ -93,6 +98,7 @@ public static class SourceExtensions
             serializer,
             opts,
             jsOpts,
+            failOnRejection,
             cancellationToken));
     }
 
@@ -121,6 +127,7 @@ public static class FlowExtensions
     /// <param name="serializer">Optional serializer</param>
     /// <param name="opts">Optional publish options</param>
     /// <param name="jsOpts">Optional JetStream options</param>
+    /// <param name="failOnRejection">Fail the stream when the server rejects a message. Defaults to true.</param>
     /// <param name="cancellationToken">Optional cancellation token</param>
     /// <returns>A flow that publishes and emits mapped outputs! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
     public static Flow<TIn, TOut, TMat> JsPublish<TIn, TOut, TMat, TMsg>(
@@ -132,6 +139,7 @@ public static class FlowExtensions
         INatsSerialize<TMsg>? serializer = null,
         NatsJSPubOpts? opts = null,
         NatsJSOpts? jsOpts = null,
+        bool failOnRejection = true,
         CancellationToken cancellationToken = default)
     {
         return flow.ViaMaterialized(JetStream.JsPublish(
@@ -142,6 +150,7 @@ public static class FlowExtensions
             serializer,
             opts,
             jsOpts,
+            failOnRejection,
             cancellationToken), Keep.Left);
     }
 
@@ -160,6 +169,7 @@ public static class FlowExtensions
     /// <param name="serializer">Optional serializer</param>
     /// <param name="opts">Optional publish options</param>
     /// <param name="jsOpts">Optional JetStream options</param>
+    /// <param name="failOnRejection">Fail the stream when the server rejects a message. Defaults to true.</param>
     /// <param name="cancellationToken">Optional cancellation token</param>
     /// <returns>A flow that publishes with dynamic routing! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
     public static Flow<TIn, TOut, TMat> JsPublishDynamic<TIn, TOut, TMat, TMsg>(
@@ -171,6 +181,7 @@ public static class FlowExtensions
         INatsSerialize<TMsg>? serializer = null,
         NatsJSPubOpts? opts = null,
         NatsJSOpts? jsOpts = null,
+        bool failOnRejection = true,
         CancellationToken cancellationToken = default)
     {
         return flow.ViaMaterialized(JetStream.JsPublishDynamic(
@@ -181,6 +192,7 @@ public static class FlowExtensions
             serializer,
             opts,
             jsOpts,
+            failOnRejection,
             cancellationToken), Keep.Left);
     }
 

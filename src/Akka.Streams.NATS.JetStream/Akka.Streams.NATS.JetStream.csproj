@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
         <TargetFramework>net8.0</TargetFramework>
@@ -9,18 +9,6 @@
     <ItemGroup>
       <PackageReference Include="Akka.Streams" Version="1.5.55" />
       <PackageReference Include="NATS.Client.JetStream" Version="2.6.11" />
-    </ItemGroup>
-
-    <ItemGroup>
-      <Compile Remove="AkkaStreamsExtensions\**" />
-    </ItemGroup>
-
-    <ItemGroup>
-      <EmbeddedResource Remove="AkkaStreamsExtensions\**" />
-    </ItemGroup>
-
-    <ItemGroup>
-      <None Remove="AkkaStreamsExtensions\**" />
     </ItemGroup>
 
     <ItemGroup>

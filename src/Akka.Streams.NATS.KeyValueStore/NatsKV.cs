@@ -1,4 +1,4 @@
-﻿using Akka.Streams.Dsl;
+using Akka.Streams.Dsl;
 using Akka.Streams.NATS.Shared;
 using Akka.Util;
 using NATS.Client.Core;
@@ -124,48 +124,13 @@ public static class NatsKVDsl
         NatsKVOpts? kvOpts = null,
         CancellationToken cancellationToken = default)
     {
-        return Source.UnfoldResourceAsync<NatsKVEntry<T>, (INatsKVStore, IAsyncEnumerator<NatsKVEntry<T>>)>(
-            // Create: Set up the KV context and start watching~! ✨
-            create: async () =>
-            {
-                var js = jsOpts == null 
-                    ? new NatsJSOpts(connection.Opts) 
-                    : jsOpts;
-                
-                var jsContext = new NatsJSContext(connection, js);
-                var kvContext = kvOpts == null 
-                    ? new NatsKVContext(jsContext) 
-                    : new NatsKVContext(jsContext, kvOpts);
-                
-                var store = await kvContext.GetStoreAsync(storeName);
-                
-                // Start watching the key~! (◕‿◕)♡
-                var watcher = store.WatchAsync(key, serializer, watchOpts);
-                var enumerator = watcher.GetAsyncEnumerator(cancellationToken);
-                
-                return (store, enumerator);
-            },
-            // Read: Pull the next entry from the watcher! uwu~
-            read: async state =>
-            {
-                var (_, enumerator) = state;
-                
-                if (await enumerator.MoveNextAsync())
-                {
-                    return Option<NatsKVEntry<T>>.Create(enumerator.Current);
-                }
-                
-                return Option<NatsKVEntry<T>>.None;
-            },
-            // Close: Clean up the watcher and store! 🧹✨
-            close: async state =>
-            {
-                var (_, enumerator) = state;
-                
-                await enumerator.DisposeAsync();
-                // Store doesn't need disposal in NATS.Net v2
-                return Done.Instance;
-            });
+        return AsyncEnumerableSource.Create(async stop =>
+        {
+            var jsContext = new NatsJSContext(connection, jsOpts ?? new NatsJSOpts(connection.Opts));
+            var kvContext = kvOpts == null ? new NatsKVContext(jsContext) : new NatsKVContext(jsContext, kvOpts);
+            var store = await kvContext.GetStoreAsync(storeName, stop);
+            return store.WatchAsync(key, serializer, watchOpts, stop);
+        }, cancellationToken);
     }
 
     /// <summary>
@@ -201,48 +166,13 @@ public static class NatsKVDsl
         NatsKVOpts? kvOpts = null,
         CancellationToken cancellationToken = default)
     {
-        return Source.UnfoldResourceAsync<NatsKVEntry<T>, (INatsKVStore, IAsyncEnumerator<NatsKVEntry<T>>)>(
-            // Create: Set up the KV context and start watching multiple keys~! ✨
-            create: async () =>
-            {
-                var js = jsOpts == null 
-                    ? new NatsJSOpts(connection.Opts) 
-                    : jsOpts;
-                
-                var jsContext = new NatsJSContext(connection, js);
-                var kvContext = kvOpts == null 
-                    ? new NatsKVContext(jsContext) 
-                    : new NatsKVContext(jsContext, kvOpts);
-                
-                var store = await kvContext.GetStoreAsync(storeName, cancellationToken);
-                
-                // Start watching all the keys~! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧
-                var watcher = store.WatchAsync(keys, serializer, watchOpts, cancellationToken);
-                var enumerator = watcher.GetAsyncEnumerator(cancellationToken);
-                
-                return (store, enumerator);
-            },
-            // Read: Pull the next entry from any watched key! uwu~
-            read: async state =>
-            {
-                var (_, enumerator) = state;
-                
-                if (await enumerator.MoveNextAsync())
-                {
-                    return Option<NatsKVEntry<T>>.Create(enumerator.Current);
-                }
-                
-                return Option<NatsKVEntry<T>>.None;
-            },
-            // Close: Clean up the watcher and store! 🧹✨
-            close: async state =>
-            {
-                var (_, enumerator) = state;
-                
-                await enumerator.DisposeAsync();
-                // Store doesn't need disposal in NATS.Net v2
-                return Done.Instance;
-            });
+        return AsyncEnumerableSource.Create(async stop =>
+        {
+            var jsContext = new NatsJSContext(connection, jsOpts ?? new NatsJSOpts(connection.Opts));
+            var kvContext = kvOpts == null ? new NatsKVContext(jsContext) : new NatsKVContext(jsContext, kvOpts);
+            var store = await kvContext.GetStoreAsync(storeName, stop);
+            return store.WatchAsync(keys, serializer, watchOpts, stop);
+        }, cancellationToken);
     }
 
     /// <summary>

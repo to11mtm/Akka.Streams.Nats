@@ -1,4 +1,4 @@
-﻿using Akka.Streams.Dsl;
+using Akka.Streams.Dsl;
 using Akka.Streams.NATS.Shared;
 using Akka.Util;
 using NATS.Client.Core;
@@ -53,46 +53,11 @@ public static class JetStream
         NatsJSOpts? jsOpts = null,
         CancellationToken cancellationToken = default)
     {
-        return Source.UnfoldResourceAsync<NatsJSMsg<T>, (INatsJSConsumer, IAsyncEnumerator<NatsJSMsg<T>>)>(
-            // Create: Set up the JetStream context and start consuming~! ✨
-            create: async () =>
-            {
-                var js = jsOpts == null 
-                    ? new NatsJSOpts(connection.Opts) 
-                    : jsOpts;
-                
-                var jsContext = new NatsJSContext(connection, js);
-                
-                // Get the consumer instance~! (◕‿◕)♡
-                var consumerInstance = await jsContext.GetConsumerAsync(stream, consumer, cancellationToken);
-                
-                // Start consuming from the consumer~! ✨
-                var messages = consumerInstance.ConsumeAsync(serializer, opts, cancellationToken);
-                var enumerator = messages.GetAsyncEnumerator(cancellationToken);
-                
-                return (consumerInstance, enumerator);
-            },
-            // Read: Pull the next message from the consumer! uwu~
-            read: async state =>
-            {
-                var (_, enumerator) = state;
-                
-                if (await enumerator.MoveNextAsync())
-                {
-                    return Option<NatsJSMsg<T>>.Create(enumerator.Current);
-                }
-                
-                return Option<NatsJSMsg<T>>.None;
-            },
-            // Close: Clean up the consumer! 🧹✨
-            close: async state =>
-            {
-                var (_, enumerator) = state;
-                
-                await enumerator.DisposeAsync();
-                // Consumer doesn't need disposal in NATS.Net v2
-                return Done.Instance;
-            });
+        return AsyncEnumerableSource.Create(async stop =>
+        {
+            var instance = await CreateContext(connection, jsOpts).GetConsumerAsync(stream, consumer, stop);
+            return instance.ConsumeAsync(serializer, opts, stop);
+        }, cancellationToken);
     }
 
     /// <summary>
@@ -131,46 +96,11 @@ public static class JetStream
         NatsJSOpts? jsOpts = null,
         CancellationToken cancellationToken = default)
     {
-        return Source.UnfoldResourceAsync<NatsJSMsg<T>, (INatsJSConsumer, IAsyncEnumerator<NatsJSMsg<T>>)>(
-            // Create: Set up the JetStream context and create an ordered consumer~! ✨
-            create: async () =>
-            {
-                var js = jsOpts == null 
-                    ? new NatsJSOpts(connection.Opts) 
-                    : jsOpts;
-                
-                var jsContext = new NatsJSContext(connection, js);
-                
-                // Create an ordered consumer instance~! (◕‿◕)♡
-                var consumerInstance = await jsContext.CreateOrderedConsumerAsync(stream, opts, cancellationToken);
-                
-                // Start consuming from the ordered consumer~! ✨
-                var messages = consumerInstance.ConsumeAsync(serializer, consumeOpts, cancellationToken);
-                var enumerator = messages.GetAsyncEnumerator(cancellationToken);
-                
-                return (consumerInstance, enumerator);
-            },
-            // Read: Pull the next message from the ordered consumer! uwu~
-            read: async state =>
-            {
-                var (_, enumerator) = state;
-                
-                if (await enumerator.MoveNextAsync())
-                {
-                    return Option<NatsJSMsg<T>>.Create(enumerator.Current);
-                }
-                
-                return Option<NatsJSMsg<T>>.None;
-            },
-            // Close: Clean up the consumer! 🧹✨
-            close: async state =>
-            {
-                var (_, enumerator) = state;
-                
-                await enumerator.DisposeAsync();
-                // Ordered consumer is ephemeral and auto-cleaned by NATS! uwu~
-                return Done.Instance;
-            });
+        return AsyncEnumerableSource.Create(async stop =>
+        {
+            var instance = await CreateContext(connection, jsOpts).CreateOrderedConsumerAsync(stream, opts, stop);
+            return instance.ConsumeAsync(serializer, consumeOpts, stop);
+        }, cancellationToken);
     }
 
     /// <summary>
@@ -212,49 +142,15 @@ public static class JetStream
         NatsJSOpts? jsOpts = null,
         CancellationToken cancellationToken = default)
     {
-        return Source.UnfoldResourceAsync<NatsJSMsg<T>, (INatsJSConsumer, IAsyncEnumerator<NatsJSMsg<T>>)>(
-            // Create: Set up the JetStream context and fetch messages~! ✨
-            create: async () =>
-            {
-                var js = jsOpts == null 
-                    ? new NatsJSOpts(connection.Opts) 
-                    : jsOpts;
-                
-                var jsContext = new NatsJSContext(connection, js);
-                
-                // Get the consumer instance~! (◕‿◕)♡
-                var consumerInstance = await jsContext.GetConsumerAsync(stream, consumer, cancellationToken);
-                
-                // Fetch messages from the consumer~! ✨
-                var fetchOpts = opts ?? new NatsJSFetchOpts { MaxMsgs = maxMsgs };
-                if (fetchOpts.MaxMsgs == 0)
-                    fetchOpts = fetchOpts with { MaxMsgs = maxMsgs };
-                
-                var messages = consumerInstance.FetchAsync(fetchOpts,serializer, cancellationToken);
-                var enumerator = messages.GetAsyncEnumerator(cancellationToken);
-                
-                return (consumerInstance, enumerator);
-            },
-            // Read: Pull the next message from the fetch! uwu~
-            read: async state =>
-            {
-                var (_, enumerator) = state;
-                
-                if (await enumerator.MoveNextAsync())
-                {
-                    return Option<NatsJSMsg<T>>.Create(enumerator.Current);
-                }
-                
-                return Option<NatsJSMsg<T>>.None;
-            },
-            // Close: Clean up the enumerator! 🧹✨
-            close: async state =>
-            {
-                var (_, enumerator) = state;
-                
-                await enumerator.DisposeAsync();
-                return Done.Instance;
-            });
+        var fetchOpts = opts ?? new NatsJSFetchOpts { MaxMsgs = maxMsgs };
+        if (fetchOpts.MaxMsgs == 0)
+            fetchOpts = fetchOpts with { MaxMsgs = maxMsgs };
+
+        return AsyncEnumerableSource.Create(async stop =>
+        {
+            var instance = await CreateContext(connection, jsOpts).GetConsumerAsync(stream, consumer, stop);
+            return instance.FetchAsync(fetchOpts, serializer, stop);
+        }, cancellationToken);
     }
 
     /// <summary>
@@ -325,6 +221,10 @@ public static class JetStream
     /// <param name="serializer">Optional serializer for custom types~! uwu</param>
     /// <param name="opts">Optional JetStream publish options! 🎀</param>
     /// <param name="jsOpts">Optional JetStream context options! 🌸</param>
+    /// <param name="failOnRejection">
+    /// When true (the default), a message that the server rejects fails the stream with <see cref="NatsJSApiException"/>.
+    /// When false, check <see cref="PubAckResponse.Error"/> in the output mapper.
+    /// </param>
     /// <param name="cancellationToken">Optional cancellation token! (◕‿◕)♡</param>
     /// <returns>A Flow that publishes to JetStream and emits mapped outputs! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
     /// <example>
@@ -351,26 +251,21 @@ public static class JetStream
         INatsSerialize<TMsg>? serializer = null,
         NatsJSPubOpts? opts = null,
         NatsJSOpts? jsOpts = null,
+        bool failOnRejection = true,
         CancellationToken cancellationToken = default)
     {
-        return FlowWithResourceAsyncDsl.FlowWithResourceAsync<TIn, TOut, INatsJSContext>(
-            // Create: Initialize the JetStream context once when the stream starts! (◕‿◕)✨
-            create: async () =>
-            {
-                var js = jsOpts == null ? new NatsJSOpts(connection.Opts) : jsOpts;
-                var jsContext = new NatsJSContext(connection, js);
-                await Task.CompletedTask; // JetStream context doesn't need async initialization uwu
-                return jsContext;
-            },
-            // Process: Use the context to publish each element! uwu~
-            process: async (jsContext, input) =>
-            {
-                var message = mapMsg(input);
-                var ack = await jsContext.PublishAsync(subject, message, serializer, opts, headers: null, cancellationToken);
-                return mapOutput(input, ack);
-            },
-            // Close: No explicit cleanup needed for INatsJSContext! 🧹
-            close: _ => Task.CompletedTask);
+        ArgumentNullException.ThrowIfNull(subject);
+
+        return JsPublishDynamic(
+            connection,
+            _ => subject,
+            mapMsg,
+            mapOutput,
+            serializer,
+            opts,
+            jsOpts,
+            failOnRejection,
+            cancellationToken);
     }
 
     /// <summary>
@@ -387,6 +282,10 @@ public static class JetStream
     /// <param name="serializer">Optional serializer for custom types~! uwu</param>
     /// <param name="opts">Optional JetStream publish options! 🎀</param>
     /// <param name="jsOpts">Optional JetStream context options! 🌸</param>
+    /// <param name="failOnRejection">
+    /// When true (the default), a message that the server rejects fails the stream with <see cref="NatsJSApiException"/>.
+    /// When false, check <see cref="PubAckResponse.Error"/> in the output mapper.
+    /// </param>
     /// <param name="cancellationToken">Optional cancellation token! (◕‿◕)♡</param>
     /// <returns>A Flow that publishes to JetStream with dynamic subjects! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
     /// <example>
@@ -412,27 +311,32 @@ public static class JetStream
         INatsSerialize<TMsg>? serializer = null,
         NatsJSPubOpts? opts = null,
         NatsJSOpts? jsOpts = null,
+        bool failOnRejection = true,
         CancellationToken cancellationToken = default)
     {
-        return FlowWithResourceAsyncDsl.FlowWithResourceAsync<TIn, TOut, INatsJSContext>(
-            // Create: Initialize the JetStream context once when the stream starts! (◕‿◕)✨
-            create: async () =>
-            {
-                var js = jsOpts == null ? new NatsJSOpts(connection.Opts) : jsOpts;
-                var jsContext = new NatsJSContext(connection, js);
-                await Task.CompletedTask; // JetStream context doesn't need async initialization uwu
-                return jsContext;
-            },
-            // Process: Use the context to publish each element with dynamic subject! uwu~
-            process: async (jsContext, input) =>
-            {
-                var subject = subjectSelector(input);
-                var message = mapMsg(input);
-                var ack = await jsContext.PublishAsync(subject, message, serializer, opts, headers: null, cancellationToken);
-                return mapOutput(input, ack);
-            },
-            // Close: No explicit cleanup needed for INatsJSContext! 🧹
-            close: _ => Task.CompletedTask);
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(subjectSelector);
+        ArgumentNullException.ThrowIfNull(mapMsg);
+        ArgumentNullException.ThrowIfNull(mapOutput);
+
+        var context = CreateContext(connection, jsOpts);
+
+        return AsyncFlow.Create<TIn, TOut>(1, async input =>
+        {
+            var ack = await context.PublishAsync(
+                subjectSelector(input),
+                mapMsg(input),
+                serializer,
+                opts,
+                headers: null,
+                cancellationToken);
+
+            // Not EnsureSuccess: it also throws for duplicates, and a deduplicated message is safely stored.
+            if (failOnRejection && ack.Error is { } error)
+                throw new NatsJSApiException(error);
+
+            return mapOutput(input, ack);
+        });
     }
 
     /// <summary>
@@ -445,6 +349,10 @@ public static class JetStream
     /// <param name="serializer">Optional serializer for custom types~! uwu</param>
     /// <param name="opts">Optional JetStream publish options! 🎀</param>
     /// <param name="jsOpts">Optional JetStream context options! 🌸</param>
+    /// <param name="failOnRejection">
+    /// When true (the default), a message that the server rejects fails the stream with <see cref="NatsJSApiException"/>.
+    /// When false, rejected messages are left out of the count.
+    /// </param>
     /// <param name="cancellationToken">Optional cancellation token! (◕‿◕)♡</param>
     /// <returns>A Sink that publishes to JetStream and materializes to publish count! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
     /// <example>
@@ -467,6 +375,7 @@ public static class JetStream
         INatsSerialize<T>? serializer = null,
         NatsJSPubOpts? opts = null,
         NatsJSOpts? jsOpts = null,
+        bool failOnRejection = true,
         CancellationToken cancellationToken = default)
     {
         // Use the Flow with a Sink.Aggregate to count published messages! (◕‿◕)✨
@@ -478,8 +387,9 @@ public static class JetStream
             serializer,
             opts,
             jsOpts,
+            failOnRejection,
             cancellationToken
-        ).ToMaterialized(Sink.Aggregate<PubAckResponse, long>(0L, (count, _) => count + 1), Keep.Right);
+        ).ToMaterialized(CountAccepted, Keep.Right);
     }
 
     /// <summary>
@@ -492,6 +402,10 @@ public static class JetStream
     /// <param name="serializer">Optional serializer for custom types~! uwu</param>
     /// <param name="opts">Optional JetStream publish options! 🎀</param>
     /// <param name="jsOpts">Optional JetStream context options! 🌸</param>
+    /// <param name="failOnRejection">
+    /// When true (the default), a message that the server rejects fails the stream with <see cref="NatsJSApiException"/>.
+    /// When false, rejected messages are left out of the count.
+    /// </param>
     /// <param name="cancellationToken">Optional cancellation token! (◕‿◕)♡</param>
     /// <returns>A Sink that publishes to dynamic JetStream subjects! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
     /// <example>
@@ -514,6 +428,7 @@ public static class JetStream
         INatsSerialize<T>? serializer = null,
         NatsJSPubOpts? opts = null,
         NatsJSOpts? jsOpts = null,
+        bool failOnRejection = true,
         CancellationToken cancellationToken = default)
     {
         // Use the dynamic Flow with a Sink.Aggregate to count published messages! (◕‿◕)✨
@@ -525,7 +440,14 @@ public static class JetStream
             serializer,
             opts,
             jsOpts,
+            failOnRejection,
             cancellationToken
-        ).ToMaterialized(Sink.Aggregate<PubAckResponse, long>(0L, (count, _) => count + 1), Keep.Right);
+        ).ToMaterialized(CountAccepted, Keep.Right);
     }
+
+    private static Sink<PubAckResponse, Task<long>> CountAccepted =>
+        Sink.Aggregate<PubAckResponse, long>(0L, (count, ack) => ack.Error is null ? count + 1 : count);
+
+    private static NatsJSContext CreateContext(INatsConnection connection, NatsJSOpts? jsOpts) =>
+        new(connection, jsOpts ?? new NatsJSOpts(connection.Opts));
 }

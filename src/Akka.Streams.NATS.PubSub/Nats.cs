@@ -1,4 +1,5 @@
 using Akka.Streams.Dsl;
+using Akka.Streams.NATS.Shared;
 using Akka.Util;
 using NATS.Client.Core;
 
@@ -102,7 +103,7 @@ public static class NatsDsl
         string subject,
         NatsPubOpts? opts = null)
     {
-        return Sink.FromGraph(new NatsPublishSink<T>(connection, subject, opts));
+        return CreatePublishSink(connection, FixedSubject<T>(subject), opts);
     }
 
     /// <summary>
@@ -123,7 +124,7 @@ public static class NatsDsl
         Func<T, string> subjectMapper,
         NatsPubOpts? opts = null)
     {
-        return Sink.FromGraph(new NatsPublishSink<T>(connection, subjectMapper, opts));
+        return CreatePublishSink(connection, subjectMapper, opts);
     }
 
     /// <summary>
@@ -149,7 +150,7 @@ public static class NatsDsl
         TimeSpan? timeout = null,
         NatsSubOpts? requestOpts = null)
     {
-        return Flow.FromGraph(new NatsRequestFlow<TRequest, TResponse>(connection, subject, timeout, requestOpts));
+        return CreateRequestFlow<TRequest, TResponse>(connection, FixedSubject<TRequest>(subject), timeout, requestOpts);
     }
 
     /// <summary>
@@ -174,7 +175,7 @@ public static class NatsDsl
         TimeSpan? timeout = null,
         NatsSubOpts? requestOpts = null)
     {
-        return Flow.FromGraph(new NatsRequestFlow<TRequest, TResponse>(connection, subjectMapper, timeout, requestOpts));
+        return CreateRequestFlow<TRequest, TResponse>(connection, subjectMapper, timeout, requestOpts);
     }
 
     /// <summary>
@@ -209,8 +210,7 @@ public static class NatsDsl
         Func<TIn, TOut> outputMapper,
         NatsPubOpts? opts = null)
     {
-        return Flow.FromGraph(new NatsPublishFlow<TIn, TPublish, TOut>(
-            connection, subject, publishMapper, outputMapper, opts));
+        return CreatePublishFlow(connection, FixedSubject<TIn>(subject), publishMapper, outputMapper, opts);
     }
 
     /// <summary>
@@ -241,8 +241,61 @@ public static class NatsDsl
         Func<TIn, TOut> outputMapper,
         NatsPubOpts? opts = null)
     {
-        return Flow.FromGraph(new NatsPublishFlow<TIn, TPublish, TOut>(
-            connection, subjectMapper, publishMapper, outputMapper, opts));
+        return CreatePublishFlow(connection, subjectMapper, publishMapper, outputMapper, opts);
+    }
+
+    private static Func<T, string> FixedSubject<T>(string subject)
+    {
+        ArgumentNullException.ThrowIfNull(subject);
+        return _ => subject;
+    }
+
+    private static Flow<TIn, TOut, NotUsed> CreatePublishFlow<TIn, TPublish, TOut>(
+        INatsConnection connection,
+        Func<TIn, string> subjectMapper,
+        Func<TIn, TPublish> publishMapper,
+        Func<TIn, TOut> outputMapper,
+        NatsPubOpts? opts)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(subjectMapper);
+        ArgumentNullException.ThrowIfNull(publishMapper);
+        ArgumentNullException.ThrowIfNull(outputMapper);
+
+        return AsyncFlow.Create<TIn, TOut>(1, async element =>
+        {
+            await connection.PublishAsync(subjectMapper(element), publishMapper(element), opts: opts);
+            return outputMapper(element);
+        });
+    }
+
+    private static Sink<T, Task<long>> CreatePublishSink<T>(
+        INatsConnection connection,
+        Func<T, string> subjectMapper,
+        NatsPubOpts? opts)
+    {
+        return CreatePublishFlow(connection, subjectMapper, element => element, _ => NotUsed.Instance, opts)
+            .ToMaterialized(Sink.Aggregate<NotUsed, long>(0L, (count, _) => count + 1), Keep.Right);
+    }
+
+    private static Flow<TRequest, TResponse, NotUsed> CreateRequestFlow<TRequest, TResponse>(
+        INatsConnection connection,
+        Func<TRequest, string> subjectMapper,
+        TimeSpan? timeout,
+        NatsSubOpts? requestOpts)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(subjectMapper);
+
+        return AsyncFlow.Create<TRequest, TResponse>(1, async request =>
+        {
+            using var timeoutSource = timeout.HasValue ? new CancellationTokenSource(timeout.Value) : null;
+            var response = await connection.RequestAsync<TRequest, TResponse>(
+                subjectMapper(request),
+                request,
+                replyOpts: requestOpts,
+                cancellationToken: timeoutSource?.Token ?? CancellationToken.None);
+            return response.Data!;
+        });
     }
 }
-
