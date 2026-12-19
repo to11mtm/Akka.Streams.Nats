@@ -1,4 +1,4 @@
-﻿using Akka.Annotations;
+using Akka.Annotations;
 using Akka.Streams.Dsl;
 using Akka.Streams.Implementation.Stages;
 using Akka.Streams.Stage;
@@ -202,7 +202,16 @@ public sealed class FlowWithResourceAsyncStage<TIn, TOut, TResource> : GraphStag
         /// </summary>
         private void HandleError(Exception ex)
         {
-            switch (_decider.Value(ex))
+            var directive = _decider.Value(ex);
+
+            // Nothing is left to resume or restart for, and pulling the closed inlet would throw.
+            if (directive != Directive.Stop && _upstreamFinished && _inFlightProcessing == 0)
+            {
+                CompleteStage();
+                return;
+            }
+
+            switch (directive)
             {
                 case Directive.Stop:
                     // Stop the stream on error ⊂(◉‿◉)つ

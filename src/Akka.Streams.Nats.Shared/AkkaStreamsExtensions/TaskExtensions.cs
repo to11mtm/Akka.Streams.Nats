@@ -1,4 +1,4 @@
-﻿//-----------------------------------------------------------------------
+//-----------------------------------------------------------------------
 // <copyright file="TaskExtensions.cs" company="Akka.NET Project">
 //     Copyright (C) 2009-2022 Lightbend Inc. <http://www.lightbend.com>
 //     Copyright (C) 2013-2025 .NET Foundation <https://github.com/akkadotnet/akka.net>
@@ -42,7 +42,7 @@ namespace Akka.Util.Internal
         }
 
         /// <summary>
-        /// When this Task is completed, either through an exception or a value, invoke the provided function.
+        /// When this Task is completed, through a value, an exception or cancellation, invoke the provided function.
         /// If the Task has already been completed, this will either be applied immediately or be scheduled asynchronously.
         /// </summary>
         /// <param name="source">TBD</param>
@@ -59,15 +59,19 @@ namespace Akka.Util.Internal
 
                     f(new Try<Done>(exception));
                 }
+                else if (t.IsCanceled)
+                {
+                    f(new Try<Done>(new TaskCanceledException(t)));
+                }
                 else
                 {
                     f(new Try<Done>(Done.Instance));
                 }
-            }, TaskContinuationOptions.NotOnCanceled);
+            });
         }
 
         /// <summary>
-        /// When this Task is completed, either through an exception or a value, invoke the provided function.
+        /// When this Task is completed, through a value, an exception or cancellation, invoke the provided function.
         /// If the Task has already been completed, this will either be applied immediately or be scheduled asynchronously.
         /// </summary>
         /// <param name="source">TBD</param>
@@ -84,11 +88,15 @@ namespace Akka.Util.Internal
 
                     f(new Try<TSource>(exception));
                 }
+                else if (t.IsCanceled)
+                {
+                    f(new Try<TSource>(new TaskCanceledException(t)));
+                }
                 else
                 {
                     f(new Try<TSource>(t.Result));
                 }
-            }, TaskContinuationOptions.NotOnCanceled);
+            });
         }
     }
 }
