@@ -1,4 +1,4 @@
-﻿using Akka.Streams.Dsl;
+using Akka.Streams.Dsl;
 using NATS.Client.Core;
 
 namespace Akka.Streams.NATS.PubSub;
@@ -28,6 +28,7 @@ public static class SourceExtensions
     /// <param name="subject">Subject to send requests to (fixed)</param>
     /// <param name="timeout">Optional timeout for each request</param>
     /// <param name="requestOpts">Optional request options</param>
+    /// <param name="parallelism">How many requests may be in flight at once. Results keep the input order. With more than one, requests can reach the responders out of order.</param>
     /// <returns>A source that emits responses! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
     /// <example>
     /// await Source.From(userIds)
@@ -39,13 +40,15 @@ public static class SourceExtensions
         INatsConnection connection,
         string subject,
         TimeSpan? timeout = null,
-        NatsSubOpts? requestOpts = null)
+        NatsSubOpts? requestOpts = null,
+        int parallelism = 1)
     {
         return source.Via(NatsDsl.Request<TRequest, TResponse>(
             connection,
             subject,
             timeout,
-            requestOpts));
+            requestOpts,
+            parallelism));
     }
 
     /// <summary>
@@ -59,6 +62,7 @@ public static class SourceExtensions
     /// <param name="subjectMapper">Function to select subject per request</param>
     /// <param name="timeout">Optional timeout for each request</param>
     /// <param name="requestOpts">Optional request options</param>
+    /// <param name="parallelism">How many requests may be in flight at once. Results keep the input order. With more than one, requests can reach the responders out of order.</param>
     /// <returns>A source that emits responses with dynamic routing! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
     /// <example>
     /// await Source.From(requests)
@@ -72,13 +76,15 @@ public static class SourceExtensions
         INatsConnection connection,
         Func<TRequest, string> subjectMapper,
         TimeSpan? timeout = null,
-        NatsSubOpts? requestOpts = null)
+        NatsSubOpts? requestOpts = null,
+        int parallelism = 1)
     {
         return source.Via(NatsDsl.RequestDynamic<TRequest, TResponse>(
             connection,
             subjectMapper,
             timeout,
-            requestOpts));
+            requestOpts,
+            parallelism));
     }
 
     #endregion
@@ -98,6 +104,7 @@ public static class SourceExtensions
     /// <param name="publishMapper">Function to transform input to message</param>
     /// <param name="outputMapper">Function to transform input to output</param>
     /// <param name="opts">Optional publish options</param>
+    /// <param name="parallelism">How many publishes may be in flight at once. Results keep the input order. With more than one, messages can reach the server out of order.</param>
     /// <returns>A source that publishes and emits transformed data! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
     /// <example>
     /// await Source.From(users)
@@ -114,14 +121,16 @@ public static class SourceExtensions
         string subject,
         Func<TIn, TPublish> publishMapper,
         Func<TIn, TOut> outputMapper,
-        NatsPubOpts? opts = null)
+        NatsPubOpts? opts = null,
+        int parallelism = 1)
     {
         return source.Via(NatsDsl.PublishFlow<TIn, TPublish, TOut>(
             connection,
             subject,
             publishMapper,
             outputMapper,
-            opts));
+            opts,
+            parallelism));
     }
 
     /// <summary>
@@ -137,6 +146,7 @@ public static class SourceExtensions
     /// <param name="publishMapper">Function to transform input to message</param>
     /// <param name="outputMapper">Function to transform input to output</param>
     /// <param name="opts">Optional publish options</param>
+    /// <param name="parallelism">How many publishes may be in flight at once. Results keep the input order. With more than one, messages can reach the server out of order.</param>
     /// <returns>A source that publishes and emits transformed data! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
     /// <example>
     /// await Source.From(events)
@@ -153,14 +163,16 @@ public static class SourceExtensions
         Func<TIn, string> subjectMapper,
         Func<TIn, TPublish> publishMapper,
         Func<TIn, TOut> outputMapper,
-        NatsPubOpts? opts = null)
+        NatsPubOpts? opts = null,
+        int parallelism = 1)
     {
         return source.Via(NatsDsl.PublishFlowDynamic<TIn, TPublish, TOut>(
             connection,
             subjectMapper,
             publishMapper,
             outputMapper,
-            opts));
+            opts,
+            parallelism));
     }
 
     #endregion
@@ -184,19 +196,22 @@ public static class FlowExtensions
     /// <param name="subject">Subject to send requests to (fixed)</param>
     /// <param name="timeout">Optional timeout for each request</param>
     /// <param name="requestOpts">Optional request options</param>
+    /// <param name="parallelism">How many requests may be in flight at once. Results keep the input order. With more than one, requests can reach the responders out of order.</param>
     /// <returns>A flow that transforms requests into responses! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
     public static Flow<TRequest, TResponse, TMat> Request<TRequest, TResponse, TMat>(
         this Flow<TRequest, TRequest, TMat> flow,
         INatsConnection connection,
         string subject,
         TimeSpan? timeout = null,
-        NatsSubOpts? requestOpts = null)
+        NatsSubOpts? requestOpts = null,
+        int parallelism = 1)
     {
         return flow.ViaMaterialized(NatsDsl.Request<TRequest, TResponse>(
             connection,
             subject,
             timeout,
-            requestOpts), Keep.Left);
+            requestOpts,
+            parallelism), Keep.Left);
     }
 
     /// <summary>
@@ -210,19 +225,22 @@ public static class FlowExtensions
     /// <param name="subjectMapper">Function to select subject per request</param>
     /// <param name="timeout">Optional timeout for each request</param>
     /// <param name="requestOpts">Optional request options</param>
+    /// <param name="parallelism">How many requests may be in flight at once. Results keep the input order. With more than one, requests can reach the responders out of order.</param>
     /// <returns>A flow that transforms requests into responses with dynamic routing! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
     public static Flow<TRequest, TResponse, TMat> RequestDynamic<TRequest, TResponse, TMat>(
         this Flow<TRequest, TRequest, TMat> flow,
         INatsConnection connection,
         Func<TRequest, string> subjectMapper,
         TimeSpan? timeout = null,
-        NatsSubOpts? requestOpts = null)
+        NatsSubOpts? requestOpts = null,
+        int parallelism = 1)
     {
         return flow.ViaMaterialized(NatsDsl.RequestDynamic<TRequest, TResponse>(
             connection,
             subjectMapper,
             timeout,
-            requestOpts), Keep.Left);
+            requestOpts,
+            parallelism), Keep.Left);
     }
 
     #endregion
@@ -242,6 +260,7 @@ public static class FlowExtensions
     /// <param name="publishMapper">Function to transform input to message</param>
     /// <param name="outputMapper">Function to transform input to output</param>
     /// <param name="opts">Optional publish options</param>
+    /// <param name="parallelism">How many publishes may be in flight at once. Results keep the input order. With more than one, messages can reach the server out of order.</param>
     /// <returns>A flow that publishes and emits transformed data! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
     public static Flow<TIn, TOut, TMat> PublishFlow<TIn, TOut, TMat, TPublish>(
         this Flow<TIn, TIn, TMat> flow,
@@ -249,14 +268,16 @@ public static class FlowExtensions
         string subject,
         Func<TIn, TPublish> publishMapper,
         Func<TIn, TOut> outputMapper,
-        NatsPubOpts? opts = null)
+        NatsPubOpts? opts = null,
+        int parallelism = 1)
     {
         return flow.ViaMaterialized(NatsDsl.PublishFlow<TIn, TPublish, TOut>(
             connection,
             subject,
             publishMapper,
             outputMapper,
-            opts), Keep.Left);
+            opts,
+            parallelism), Keep.Left);
     }
 
     /// <summary>
@@ -272,6 +293,7 @@ public static class FlowExtensions
     /// <param name="publishMapper">Function to transform input to message</param>
     /// <param name="outputMapper">Function to transform input to output</param>
     /// <param name="opts">Optional publish options</param>
+    /// <param name="parallelism">How many publishes may be in flight at once. Results keep the input order. With more than one, messages can reach the server out of order.</param>
     /// <returns>A flow that publishes and emits transformed data! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
     public static Flow<TIn, TOut, TMat> PublishFlowDynamic<TIn, TOut, TMat, TPublish>(
         this Flow<TIn, TIn, TMat> flow,
@@ -279,14 +301,16 @@ public static class FlowExtensions
         Func<TIn, string> subjectMapper,
         Func<TIn, TPublish> publishMapper,
         Func<TIn, TOut> outputMapper,
-        NatsPubOpts? opts = null)
+        NatsPubOpts? opts = null,
+        int parallelism = 1)
     {
         return flow.ViaMaterialized(NatsDsl.PublishFlowDynamic<TIn, TPublish, TOut>(
             connection,
             subjectMapper,
             publishMapper,
             outputMapper,
-            opts), Keep.Left);
+            opts,
+            parallelism), Keep.Left);
     }
 
     #endregion

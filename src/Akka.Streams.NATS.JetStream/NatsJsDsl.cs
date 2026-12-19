@@ -1,6 +1,6 @@
+using System.Runtime.CompilerServices;
 using Akka.Streams.Dsl;
 using Akka.Streams.NATS.Shared;
-using Akka.Util;
 using NATS.Client.Core;
 using NATS.Client.JetStream;
 using NATS.Client.JetStream.Models;
@@ -14,13 +14,13 @@ namespace Akka.Streams.NATS.JetStream;
 /// <remarks>
 /// CopilotNotes: This provides Source factories for JetStream subscriptions.
 /// Uses UnfoldResourceAsync for proper lifecycle management of consumers.
-/// Emits NatsJSMsg by default so consumers can handle acks, metadata, and headers! (◕‿◕)♡
+/// Emits INatsJSMsg by default so consumers can handle acks, metadata, and headers! (◕‿◕)♡
 /// </remarks>
 public static class JetStream
 {
     /// <summary>
     /// Creates a Source that consumes messages from a JetStream consumer~! 🚀✨
-    /// Emits NatsJSMsg so you have full control over acknowledgments and metadata! uwu~
+    /// Emits INatsJSMsg so you have full control over acknowledgments and metadata! uwu~
     /// </summary>
     /// <typeparam name="T">The type to deserialize message data into! 🌸</typeparam>
     /// <param name="connection">The NATS connection to use (must be connected!) ✨</param>
@@ -44,7 +44,7 @@ public static class JetStream
     /// The consumer is created, messages are pulled from the async enumerable, and cleanup happens automatically! ✨
     /// You MUST acknowledge messages yourself using msg.AckAsync() or other ack methods!
     /// </remarks>
-    public static Source<NatsJSMsg<T>, NotUsed> Consume<T>(
+    public static Source<INatsJSMsg<T>, NotUsed> Consume<T>(
         INatsConnection connection,
         string stream,
         string consumer,
@@ -87,7 +87,7 @@ public static class JetStream
     /// Perfect for when you NEED messages in exact order and don't want to manage acks yourself! uwu~
     /// The consumer is auto-deleted when the stream completes or errors! 🧹✨
     /// </remarks>
-    public static Source<NatsJSMsg<T>, NotUsed> ConsumeOrdered<T>(
+    public static Source<INatsJSMsg<T>, NotUsed> ConsumeOrdered<T>(
         INatsConnection connection,
         string stream,
         INatsDeserialize<T>? serializer = null,
@@ -126,13 +126,13 @@ public static class JetStream
     ///     await msg.AckAsync();
     ///     return msg;
     ///   })
-    ///   .RunWith(Sink.Ignore&lt;NatsJSMsg&lt;LogEntry&gt;&gt;(), materializer);
+    ///   .RunWith(Sink.Ignore&lt;INatsJSMsg&lt;LogEntry&gt;&gt;(), materializer);
     /// </example>
     /// <remarks>
     /// CopilotNotes: Uses Fetch instead of Consume for bounded message retrieval.
     /// Great for batch processing patterns where you want to process a specific number of messages! ✨
     /// </remarks>
-    public static Source<NatsJSMsg<T>, NotUsed> Fetch<T>(
+    public static Source<INatsJSMsg<T>, NotUsed> Fetch<T>(
         INatsConnection connection,
         string stream,
         string consumer,
@@ -180,7 +180,7 @@ public static class JetStream
     /// CopilotNotes: Uses NextAsync for single message retrieval.
     /// Can be combined with Source.Repeat for controlled polling patterns! ✨
     /// </remarks>
-    public static Source<NatsJSMsg<T>?, NotUsed> Next<T>(
+    public static Source<INatsJSMsg<T>, NotUsed> Next<T>(
         INatsConnection connection,
         string stream,
         string consumer,
@@ -189,22 +189,16 @@ public static class JetStream
         NatsJSOpts? jsOpts = null,
         CancellationToken cancellationToken = default)
     {
-        // Use Task.Run to properly execute the async operation! (◕‿◕)♡
-        return Source.FromTask(Task.Run(async () =>
+        return AsyncEnumerableSource.Create(
+            stop => Task.FromResult(NextOrNone(stop)),
+            cancellationToken);
+
+        async IAsyncEnumerable<INatsJSMsg<T>> NextOrNone([EnumeratorCancellation] CancellationToken stop)
         {
-            var js = jsOpts == null 
-                ? new NatsJSOpts(connection.Opts) 
-                : jsOpts;
-            
-            var jsContext = new NatsJSContext(connection, js);
-            
-            // Get the consumer instance~! (◕‿◕)♡
-            var consumerInstance = await jsContext.GetConsumerAsync(stream, consumer, cancellationToken);
-            
-            // Get the next message from the consumer~! ✨
-            var msg = await consumerInstance.NextAsync(serializer, opts, cancellationToken);
-            return msg;
-        }, cancellationToken));
+            var instance = await CreateContext(connection, jsOpts).GetConsumerAsync(stream, consumer, stop);
+            if (await instance.NextAsync(serializer, opts, stop) is { } message)
+                yield return message;
+        }
     }
 
     /// <summary>
@@ -221,6 +215,7 @@ public static class JetStream
     /// <param name="serializer">Optional serializer for custom types~! uwu</param>
     /// <param name="opts">Optional JetStream publish options! 🎀</param>
     /// <param name="jsOpts">Optional JetStream context options! 🌸</param>
+    /// <param name="parallelism">How many publishes may be in flight at once. Results keep the input order. With more than one, messages can reach the server out of order.</param>
     /// <param name="failOnRejection">
     /// When true (the default), a message that the server rejects fails the stream with <see cref="NatsJSApiException"/>.
     /// When false, check <see cref="PubAckResponse.Error"/> in the output mapper.
@@ -251,6 +246,7 @@ public static class JetStream
         INatsSerialize<TMsg>? serializer = null,
         NatsJSPubOpts? opts = null,
         NatsJSOpts? jsOpts = null,
+        int parallelism = 1,
         bool failOnRejection = true,
         CancellationToken cancellationToken = default)
     {
@@ -264,6 +260,7 @@ public static class JetStream
             serializer,
             opts,
             jsOpts,
+            parallelism,
             failOnRejection,
             cancellationToken);
     }
@@ -282,6 +279,7 @@ public static class JetStream
     /// <param name="serializer">Optional serializer for custom types~! uwu</param>
     /// <param name="opts">Optional JetStream publish options! 🎀</param>
     /// <param name="jsOpts">Optional JetStream context options! 🌸</param>
+    /// <param name="parallelism">How many publishes may be in flight at once. Results keep the input order. With more than one, messages can reach the server out of order.</param>
     /// <param name="failOnRejection">
     /// When true (the default), a message that the server rejects fails the stream with <see cref="NatsJSApiException"/>.
     /// When false, check <see cref="PubAckResponse.Error"/> in the output mapper.
@@ -311,6 +309,7 @@ public static class JetStream
         INatsSerialize<TMsg>? serializer = null,
         NatsJSPubOpts? opts = null,
         NatsJSOpts? jsOpts = null,
+        int parallelism = 1,
         bool failOnRejection = true,
         CancellationToken cancellationToken = default)
     {
@@ -321,7 +320,7 @@ public static class JetStream
 
         var context = CreateContext(connection, jsOpts);
 
-        return AsyncFlow.Create<TIn, TOut>(1, async input =>
+        return AsyncFlow.Create<TIn, TOut>(parallelism, async input =>
         {
             var ack = await context.PublishAsync(
                 subjectSelector(input),
@@ -349,6 +348,7 @@ public static class JetStream
     /// <param name="serializer">Optional serializer for custom types~! uwu</param>
     /// <param name="opts">Optional JetStream publish options! 🎀</param>
     /// <param name="jsOpts">Optional JetStream context options! 🌸</param>
+    /// <param name="parallelism">How many publishes may be in flight at once. Results keep the input order. With more than one, messages can reach the server out of order.</param>
     /// <param name="failOnRejection">
     /// When true (the default), a message that the server rejects fails the stream with <see cref="NatsJSApiException"/>.
     /// When false, rejected messages are left out of the count.
@@ -375,6 +375,7 @@ public static class JetStream
         INatsSerialize<T>? serializer = null,
         NatsJSPubOpts? opts = null,
         NatsJSOpts? jsOpts = null,
+        int parallelism = 1,
         bool failOnRejection = true,
         CancellationToken cancellationToken = default)
     {
@@ -387,6 +388,7 @@ public static class JetStream
             serializer,
             opts,
             jsOpts,
+            parallelism,
             failOnRejection,
             cancellationToken
         ).ToMaterialized(CountAccepted, Keep.Right);
@@ -402,6 +404,7 @@ public static class JetStream
     /// <param name="serializer">Optional serializer for custom types~! uwu</param>
     /// <param name="opts">Optional JetStream publish options! 🎀</param>
     /// <param name="jsOpts">Optional JetStream context options! 🌸</param>
+    /// <param name="parallelism">How many publishes may be in flight at once. Results keep the input order. With more than one, messages can reach the server out of order.</param>
     /// <param name="failOnRejection">
     /// When true (the default), a message that the server rejects fails the stream with <see cref="NatsJSApiException"/>.
     /// When false, rejected messages are left out of the count.
@@ -428,6 +431,7 @@ public static class JetStream
         INatsSerialize<T>? serializer = null,
         NatsJSPubOpts? opts = null,
         NatsJSOpts? jsOpts = null,
+        int parallelism = 1,
         bool failOnRejection = true,
         CancellationToken cancellationToken = default)
     {
@@ -440,6 +444,7 @@ public static class JetStream
             serializer,
             opts,
             jsOpts,
+            parallelism,
             failOnRejection,
             cancellationToken
         ).ToMaterialized(CountAccepted, Keep.Right);

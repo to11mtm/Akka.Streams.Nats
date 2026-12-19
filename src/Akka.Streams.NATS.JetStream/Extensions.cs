@@ -33,6 +33,7 @@ public static class SourceExtensions
     /// <param name="serializer">Optional serializer</param>
     /// <param name="opts">Optional publish options</param>
     /// <param name="jsOpts">Optional JetStream options</param>
+    /// <param name="parallelism">How many publishes may be in flight at once. Results keep the input order. With more than one, messages can reach the server out of order.</param>
     /// <param name="failOnRejection">Fail the stream when the server rejects a message. Defaults to true.</param>
     /// <param name="cancellationToken">Optional cancellation token</param>
     /// <returns>A source that emits mapped outputs after publishing! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
@@ -45,6 +46,7 @@ public static class SourceExtensions
         INatsSerialize<TMsg>? serializer = null,
         NatsJSPubOpts? opts = null,
         NatsJSOpts? jsOpts = null,
+        int parallelism = 1,
         bool failOnRejection = true,
         CancellationToken cancellationToken = default)
     {
@@ -56,6 +58,7 @@ public static class SourceExtensions
             serializer,
             opts,
             jsOpts,
+            parallelism,
             failOnRejection,
             cancellationToken));
     }
@@ -75,6 +78,7 @@ public static class SourceExtensions
     /// <param name="serializer">Optional serializer</param>
     /// <param name="opts">Optional publish options</param>
     /// <param name="jsOpts">Optional JetStream options</param>
+    /// <param name="parallelism">How many publishes may be in flight at once. Results keep the input order. With more than one, messages can reach the server out of order.</param>
     /// <param name="failOnRejection">Fail the stream when the server rejects a message. Defaults to true.</param>
     /// <param name="cancellationToken">Optional cancellation token</param>
     /// <returns>A source that emits mapped outputs with dynamic routing! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
@@ -87,6 +91,7 @@ public static class SourceExtensions
         INatsSerialize<TMsg>? serializer = null,
         NatsJSPubOpts? opts = null,
         NatsJSOpts? jsOpts = null,
+        int parallelism = 1,
         bool failOnRejection = true,
         CancellationToken cancellationToken = default)
     {
@@ -98,6 +103,7 @@ public static class SourceExtensions
             serializer,
             opts,
             jsOpts,
+            parallelism,
             failOnRejection,
             cancellationToken));
     }
@@ -127,6 +133,7 @@ public static class FlowExtensions
     /// <param name="serializer">Optional serializer</param>
     /// <param name="opts">Optional publish options</param>
     /// <param name="jsOpts">Optional JetStream options</param>
+    /// <param name="parallelism">How many publishes may be in flight at once. Results keep the input order. With more than one, messages can reach the server out of order.</param>
     /// <param name="failOnRejection">Fail the stream when the server rejects a message. Defaults to true.</param>
     /// <param name="cancellationToken">Optional cancellation token</param>
     /// <returns>A flow that publishes and emits mapped outputs! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
@@ -139,6 +146,7 @@ public static class FlowExtensions
         INatsSerialize<TMsg>? serializer = null,
         NatsJSPubOpts? opts = null,
         NatsJSOpts? jsOpts = null,
+        int parallelism = 1,
         bool failOnRejection = true,
         CancellationToken cancellationToken = default)
     {
@@ -150,6 +158,7 @@ public static class FlowExtensions
             serializer,
             opts,
             jsOpts,
+            parallelism,
             failOnRejection,
             cancellationToken), Keep.Left);
     }
@@ -169,6 +178,7 @@ public static class FlowExtensions
     /// <param name="serializer">Optional serializer</param>
     /// <param name="opts">Optional publish options</param>
     /// <param name="jsOpts">Optional JetStream options</param>
+    /// <param name="parallelism">How many publishes may be in flight at once. Results keep the input order. With more than one, messages can reach the server out of order.</param>
     /// <param name="failOnRejection">Fail the stream when the server rejects a message. Defaults to true.</param>
     /// <param name="cancellationToken">Optional cancellation token</param>
     /// <returns>A flow that publishes with dynamic routing! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
@@ -181,6 +191,7 @@ public static class FlowExtensions
         INatsSerialize<TMsg>? serializer = null,
         NatsJSPubOpts? opts = null,
         NatsJSOpts? jsOpts = null,
+        int parallelism = 1,
         bool failOnRejection = true,
         CancellationToken cancellationToken = default)
     {
@@ -192,6 +203,7 @@ public static class FlowExtensions
             serializer,
             opts,
             jsOpts,
+            parallelism,
             failOnRejection,
             cancellationToken), Keep.Left);
     }

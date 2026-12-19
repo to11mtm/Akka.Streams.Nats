@@ -298,11 +298,11 @@ public class JetStreamDSLTests : IClassFixture<NatsJetStreamDockerFixture>, IAsy
         var msg = await Next(_connection!, stream, durable,
                 serializer: NatsJsonSerializer<string>.Default,
                 opts: new NatsJSNextOpts { Expires = TimeSpan.FromSeconds(5) })
-            .RunWith(Sink.First<NatsJSMsg<string>?>(), _materializer!);
+            .RunWith(Sink.First<INatsJSMsg<string>?>(), _materializer!);
 
         Assert.NotNull(msg);
-        Assert.Equal("one", msg!.Value.Data);
-        await msg.Value.AckAsync();
+        Assert.Equal("one", msg.Data);
+        await msg.AckAsync();
     }
 
     [Fact]

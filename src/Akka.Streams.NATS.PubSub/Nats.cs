@@ -92,6 +92,7 @@ public static class NatsDsl
     /// <param name="connection">The NATS connection to use for publishing ✨</param>
     /// <param name="subject">The subject to publish all messages to! 📬</param>
     /// <param name="opts">Optional publish options for headers and configuration~! 🎀</param>
+    /// <param name="parallelism">How many publishes may be in flight at once. Results keep the input order. With more than one, messages can reach the server out of order.</param>
     /// <returns>A Sink that publishes to NATS and materializes to a count of published messages! (｡•̀ᴗ-)✧</returns>
     /// <example>
     /// var sink = Nats.Publish&lt;MyMessage&gt;(connection, "my.subject");
@@ -101,9 +102,10 @@ public static class NatsDsl
     public static Sink<T, Task<long>> Publish<T>(
         INatsConnection connection,
         string subject,
-        NatsPubOpts? opts = null)
+        NatsPubOpts? opts = null,
+        int parallelism = 1)
     {
-        return CreatePublishSink(connection, FixedSubject<T>(subject), opts);
+        return CreatePublishSink(connection, FixedSubject<T>(subject), opts, parallelism);
     }
 
     /// <summary>
@@ -114,6 +116,7 @@ public static class NatsDsl
     /// <param name="connection">The NATS connection to use for publishing ✨</param>
     /// <param name="subjectMapper">A function that determines the subject for each message! Super useful~! uwu</param>
     /// <param name="opts">Optional publish options for headers and configuration~! 🎀</param>
+    /// <param name="parallelism">How many publishes may be in flight at once. Results keep the input order. With more than one, messages can reach the server out of order.</param>
     /// <returns>A Sink that publishes to NATS and materializes to a count of published messages! (｡•̀ᴗ-)✧</returns>
     /// <example>
     /// var sink = Nats.PublishDynamic&lt;MyMessage&gt;(connection, msg => $"events.{msg.Type}");
@@ -122,9 +125,10 @@ public static class NatsDsl
     public static Sink<T, Task<long>> PublishDynamic<T>(
         INatsConnection connection,
         Func<T, string> subjectMapper,
-        NatsPubOpts? opts = null)
+        NatsPubOpts? opts = null,
+        int parallelism = 1)
     {
-        return CreatePublishSink(connection, subjectMapper, opts);
+        return CreatePublishSink(connection, subjectMapper, opts, parallelism);
     }
 
     /// <summary>
@@ -137,6 +141,7 @@ public static class NatsDsl
     /// <param name="subject">The subject to send requests to! 📬</param>
     /// <param name="timeout">Optional timeout for each request (defaults to 5 seconds) uwu~</param>
     /// <param name="requestOpts">Optional request options for extra control! 🌸</param>
+    /// <param name="parallelism">How many requests may be in flight at once. Results keep the input order. With more than one, requests can reach the responders out of order.</param>
     /// <returns>A Flow that transforms requests into responses via NATS! ヾ(≧▽≦*)o</returns>
     /// <example>
     /// var flow = Nats.Request&lt;GetUserRequest, UserResponse&gt;(connection, "users.get", TimeSpan.FromSeconds(3));
@@ -148,9 +153,10 @@ public static class NatsDsl
         INatsConnection connection,
         string subject,
         TimeSpan? timeout = null,
-        NatsSubOpts? requestOpts = null)
+        NatsSubOpts? requestOpts = null,
+        int parallelism = 1)
     {
-        return CreateRequestFlow<TRequest, TResponse>(connection, FixedSubject<TRequest>(subject), timeout, requestOpts);
+        return CreateRequestFlow<TRequest, TResponse>(connection, FixedSubject<TRequest>(subject), timeout, requestOpts, parallelism);
     }
 
     /// <summary>
@@ -163,6 +169,7 @@ public static class NatsDsl
     /// <param name="subjectMapper">A function that determines the subject for each request! 🌸</param>
     /// <param name="timeout">Optional timeout for each request (defaults to 5 seconds) uwu~</param>
     /// <param name="requestOpts">Optional request options for extra control! 🌸</param>
+    /// <param name="parallelism">How many requests may be in flight at once. Results keep the input order. With more than one, requests can reach the responders out of order.</param>
     /// <returns>A Flow that transforms requests into responses via NATS! (｡•̀ᴗ-)✧</returns>
     /// <example>
     /// var flow = Nats.RequestDynamic&lt;DynamicRequest, Response&gt;(
@@ -173,9 +180,10 @@ public static class NatsDsl
         INatsConnection connection,
         Func<TRequest, string> subjectMapper,
         TimeSpan? timeout = null,
-        NatsSubOpts? requestOpts = null)
+        NatsSubOpts? requestOpts = null,
+        int parallelism = 1)
     {
-        return CreateRequestFlow<TRequest, TResponse>(connection, subjectMapper, timeout, requestOpts);
+        return CreateRequestFlow<TRequest, TResponse>(connection, subjectMapper, timeout, requestOpts, parallelism);
     }
 
     /// <summary>
@@ -190,6 +198,7 @@ public static class NatsDsl
     /// <param name="publishMapper">Function to transform input to the message to publish! 🌸</param>
     /// <param name="outputMapper">Function to transform input to the output value! ✨</param>
     /// <param name="opts">Optional publish options for headers and configuration~! 🎀</param>
+    /// <param name="parallelism">How many publishes may be in flight at once. Results keep the input order. With more than one, messages can reach the server out of order.</param>
     /// <returns>A Flow that publishes to NATS and outputs transformed data! (｡•̀ᴗ-)✧</returns>
     /// <example>
     /// // Publish user creation event and pass along the user ID
@@ -208,9 +217,10 @@ public static class NatsDsl
         string subject,
         Func<TIn, TPublish> publishMapper,
         Func<TIn, TOut> outputMapper,
-        NatsPubOpts? opts = null)
+        NatsPubOpts? opts = null,
+        int parallelism = 1)
     {
-        return CreatePublishFlow(connection, FixedSubject<TIn>(subject), publishMapper, outputMapper, opts);
+        return CreatePublishFlow(connection, FixedSubject<TIn>(subject), publishMapper, outputMapper, opts, parallelism);
     }
 
     /// <summary>
@@ -225,6 +235,7 @@ public static class NatsDsl
     /// <param name="publishMapper">Function to transform input to the message to publish! 🌸</param>
     /// <param name="outputMapper">Function to transform input to the output value! ✨</param>
     /// <param name="opts">Optional publish options for headers and configuration~! 🎀</param>
+    /// <param name="parallelism">How many requests may be in flight at once. Results keep the input order. With more than one, requests can reach the responders out of order.</param>
     /// <returns>A Flow that publishes to NATS and outputs transformed data! (｡•̀ᴗ-)✧</returns>
     /// <example>
     /// // Publish different event types to different subjects, pass along event IDs
@@ -239,9 +250,10 @@ public static class NatsDsl
         Func<TIn, string> subjectMapper,
         Func<TIn, TPublish> publishMapper,
         Func<TIn, TOut> outputMapper,
-        NatsPubOpts? opts = null)
+        NatsPubOpts? opts = null,
+        int parallelism = 1)
     {
-        return CreatePublishFlow(connection, subjectMapper, publishMapper, outputMapper, opts);
+        return CreatePublishFlow(connection, subjectMapper, publishMapper, outputMapper, opts, parallelism);
     }
 
     private static Func<T, string> FixedSubject<T>(string subject)
@@ -255,14 +267,15 @@ public static class NatsDsl
         Func<TIn, string> subjectMapper,
         Func<TIn, TPublish> publishMapper,
         Func<TIn, TOut> outputMapper,
-        NatsPubOpts? opts)
+        NatsPubOpts? opts,
+        int parallelism)
     {
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(subjectMapper);
         ArgumentNullException.ThrowIfNull(publishMapper);
         ArgumentNullException.ThrowIfNull(outputMapper);
 
-        return AsyncFlow.Create<TIn, TOut>(1, async element =>
+        return AsyncFlow.Create<TIn, TOut>(parallelism, async element =>
         {
             await connection.PublishAsync(subjectMapper(element), publishMapper(element), opts: opts);
             return outputMapper(element);
@@ -272,9 +285,10 @@ public static class NatsDsl
     private static Sink<T, Task<long>> CreatePublishSink<T>(
         INatsConnection connection,
         Func<T, string> subjectMapper,
-        NatsPubOpts? opts)
+        NatsPubOpts? opts,
+        int parallelism)
     {
-        return CreatePublishFlow(connection, subjectMapper, element => element, _ => NotUsed.Instance, opts)
+        return CreatePublishFlow(connection, subjectMapper, element => element, _ => NotUsed.Instance, opts, parallelism)
             .ToMaterialized(Sink.Aggregate<NotUsed, long>(0L, (count, _) => count + 1), Keep.Right);
     }
 
@@ -282,12 +296,13 @@ public static class NatsDsl
         INatsConnection connection,
         Func<TRequest, string> subjectMapper,
         TimeSpan? timeout,
-        NatsSubOpts? requestOpts)
+        NatsSubOpts? requestOpts,
+        int parallelism)
     {
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(subjectMapper);
 
-        return AsyncFlow.Create<TRequest, TResponse>(1, async request =>
+        return AsyncFlow.Create<TRequest, TResponse>(parallelism, async request =>
         {
             using var timeoutSource = timeout.HasValue ? new CancellationTokenSource(timeout.Value) : null;
             var response = await connection.RequestAsync<TRequest, TResponse>(
