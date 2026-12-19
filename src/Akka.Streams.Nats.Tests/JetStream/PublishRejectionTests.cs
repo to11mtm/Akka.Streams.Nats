@@ -1,5 +1,6 @@
 using Akka.Actor;
 using Akka.Streams.Dsl;
+using Akka.Streams.Nats.JetStream;
 using NATS.Client.Core;
 using NATS.Client.JetStream;
 using NATS.Client.JetStream.Models;
@@ -97,16 +98,25 @@ public class PublishRejectionTests(NatsJetStreamDockerFixture fixture)
     }
 
     [Fact]
-    public async Task JsPublish_accepts_a_message_that_the_server_deduplicates()
+    public async Task JsPublishMessageFlow_fails_the_stream_when_the_server_rejects_a_message()
     {
-        var opts = new NatsJSPubOpts { MsgId = "same-id" };
+        var result = ThreeMessages
+            .Select(m => JsPublishMessage.Create(_subject, m))
+            .Via(JsPublishMessageFlow<string, NotUsed>(_connection))
+            .RunWith(Sink.Seq<JsPublishResult<NotUsed>>(), _system.Materializer());
 
-        var duplicates = await Source.From(["m1", "m1"])
-            .Via(JsPublish<string, string, bool>(_connection, _subject, m => m, (_, ack) => ack.Duplicate, opts: opts))
-            .RunWith(Sink.Seq<bool>(), _system.Materializer())
+        await AssertRejectedAsync(result);
+    }
+
+    [Fact]
+    public async Task JsPublishMessageSink_counts_only_accepted_messages_when_failOnRejection_is_off()
+    {
+        var count = await ThreeMessages
+            .Select(m => JsPublishMessage.Create(_subject, m))
+            .RunWith(JsPublishMessageSink<string, NotUsed>(_connection, failOnRejection: false), _system.Materializer())
             .WaitAsync(Timeout);
 
-        Assert.Equal([false, true], duplicates);
+        Assert.Equal(2, count);
     }
 
     private static async Task AssertRejectedAsync(Task result)

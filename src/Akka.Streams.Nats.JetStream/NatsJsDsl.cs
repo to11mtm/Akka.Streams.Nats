@@ -13,10 +13,10 @@ namespace Akka.Streams.Nats.JetStream;
 /// </summary>
 /// <remarks>
 /// CopilotNotes: This provides Source factories for JetStream subscriptions.
-/// Uses UnfoldResourceAsync for proper lifecycle management of consumers.
+/// The pull on the server is cancelled when the stream stops.
 /// Emits INatsJSMsg by default so consumers can handle acks, metadata, and headers! (◕‿◕)♡
 /// </remarks>
-public static class JetStream
+public static partial class JetStream
 {
     /// <summary>
     /// Creates a Source that consumes messages from a JetStream consumer~! 🚀✨
@@ -29,6 +29,7 @@ public static class JetStream
     /// <param name="serializer">Optional serializer for custom types~! uwu</param>
     /// <param name="opts">Optional consumer consume options! 🎀</param>
     /// <param name="jsOpts">Optional JetStream options! 🌸</param>
+    /// <param name="unreadable">What to do with a message whose payload cannot be deserialized.</param>
     /// <param name="cancellationToken">Optional cancellation token to stop consuming! (◕‿◕)♡</param>
     /// <returns>A Source that emits JetStream messages with full metadata! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
     /// <example>
@@ -40,24 +41,25 @@ public static class JetStream
     ///   }, materializer);
     /// </example>
     /// <remarks>
-    /// CopilotNotes: Uses UnfoldResourceAsync to manage the consumer lifecycle.
+    /// The materialized control stops the source and lets messages that are in the stream finish.
     /// The consumer is created, messages are pulled from the async enumerable, and cleanup happens automatically! ✨
     /// You MUST acknowledge messages yourself using msg.AckAsync() or other ack methods!
     /// </remarks>
-    public static Source<INatsJSMsg<T>, NotUsed> Consume<T>(
+    public static Source<INatsJSMsg<T>, ISourceControl> Consume<T>(
         INatsConnection connection,
         string stream,
         string consumer,
         INatsDeserialize<T>? serializer = null,
         NatsJSConsumeOpts? opts = null,
         NatsJSOpts? jsOpts = null,
+        UnreadablePayload unreadable = UnreadablePayload.Fail,
         CancellationToken cancellationToken = default)
     {
         return AsyncEnumerableSource.Create(async stop =>
         {
             var instance = await CreateContext(connection, jsOpts).GetConsumerAsync(stream, consumer, stop);
-            return instance.ConsumeAsync(serializer, opts, stop);
-        }, cancellationToken);
+            return TerminateSkipped(instance.ConsumeAsync(serializer, opts, stop), unreadable, stop);
+        }, cancellationToken).HandleUnreadable(unreadable, message => message.Error);
     }
 
     /// <summary>
@@ -71,6 +73,7 @@ public static class JetStream
     /// <param name="opts">Optional ordered consumer configuration! 🎀</param>
     /// <param name="consumeOpts">Optional consumer consume options! 🎀</param>
     /// <param name="jsOpts">Optional JetStream options! 🌸</param>
+    /// <param name="unreadable">What to do with a message whose payload cannot be deserialized.</param>
     /// <param name="cancellationToken">Optional cancellation token to stop consuming! (◕‿◕)♡</param>
     /// <returns>A Source that emits JetStream messages in order with automatic acks! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
     /// <example>
@@ -87,20 +90,21 @@ public static class JetStream
     /// Perfect for when you NEED messages in exact order and don't want to manage acks yourself! uwu~
     /// The consumer is auto-deleted when the stream completes or errors! 🧹✨
     /// </remarks>
-    public static Source<INatsJSMsg<T>, NotUsed> ConsumeOrdered<T>(
+    public static Source<INatsJSMsg<T>, ISourceControl> ConsumeOrdered<T>(
         INatsConnection connection,
         string stream,
         INatsDeserialize<T>? serializer = null,
         NatsJSOrderedConsumerOpts? opts = null,
         NatsJSConsumeOpts? consumeOpts = null,
         NatsJSOpts? jsOpts = null,
+        UnreadablePayload unreadable = UnreadablePayload.Fail,
         CancellationToken cancellationToken = default)
     {
         return AsyncEnumerableSource.Create(async stop =>
         {
             var instance = await CreateContext(connection, jsOpts).CreateOrderedConsumerAsync(stream, opts, stop);
             return instance.ConsumeAsync(serializer, consumeOpts, stop);
-        }, cancellationToken);
+        }, cancellationToken).HandleUnreadable(unreadable, message => message.Error);
     }
 
     /// <summary>
@@ -115,6 +119,7 @@ public static class JetStream
     /// <param name="serializer">Optional serializer for custom types~! uwu</param>
     /// <param name="opts">Optional fetch options! 🎀</param>
     /// <param name="jsOpts">Optional JetStream options! 🌸</param>
+    /// <param name="unreadable">What to do with a message whose payload cannot be deserialized.</param>
     /// <param name="cancellationToken">Optional cancellation token! (◕‿◕)♡</param>
     /// <returns>A Source that emits up to maxMsgs messages then completes! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
     /// <example>
@@ -132,7 +137,7 @@ public static class JetStream
     /// CopilotNotes: Uses Fetch instead of Consume for bounded message retrieval.
     /// Great for batch processing patterns where you want to process a specific number of messages! ✨
     /// </remarks>
-    public static Source<INatsJSMsg<T>, NotUsed> Fetch<T>(
+    public static Source<INatsJSMsg<T>, ISourceControl> Fetch<T>(
         INatsConnection connection,
         string stream,
         string consumer,
@@ -140,6 +145,7 @@ public static class JetStream
         INatsDeserialize<T>? serializer = null,
         NatsJSFetchOpts? opts = null,
         NatsJSOpts? jsOpts = null,
+        UnreadablePayload unreadable = UnreadablePayload.Fail,
         CancellationToken cancellationToken = default)
     {
         var fetchOpts = opts ?? new NatsJSFetchOpts { MaxMsgs = maxMsgs };
@@ -149,8 +155,8 @@ public static class JetStream
         return AsyncEnumerableSource.Create(async stop =>
         {
             var instance = await CreateContext(connection, jsOpts).GetConsumerAsync(stream, consumer, stop);
-            return instance.FetchAsync(fetchOpts, serializer, stop);
-        }, cancellationToken);
+            return TerminateSkipped(instance.FetchAsync(fetchOpts, serializer, stop), unreadable, stop);
+        }, cancellationToken).HandleUnreadable(unreadable, message => message.Error);
     }
 
     /// <summary>
@@ -164,6 +170,7 @@ public static class JetStream
     /// <param name="serializer">Optional serializer for custom types~! uwu</param>
     /// <param name="opts">Optional next options! 🎀</param>
     /// <param name="jsOpts">Optional JetStream options! 🌸</param>
+    /// <param name="unreadable">What to do with a message whose payload cannot be deserialized.</param>
     /// <param name="cancellationToken">Optional cancellation token! (◕‿◕)♡</param>
     /// <returns>A Source that emits one message then completes! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
     /// <example>
@@ -180,18 +187,20 @@ public static class JetStream
     /// CopilotNotes: Uses NextAsync for single message retrieval.
     /// Can be combined with Source.Repeat for controlled polling patterns! ✨
     /// </remarks>
-    public static Source<INatsJSMsg<T>, NotUsed> Next<T>(
+    public static Source<INatsJSMsg<T>, ISourceControl> Next<T>(
         INatsConnection connection,
         string stream,
         string consumer,
         INatsDeserialize<T>? serializer = null,
         NatsJSNextOpts? opts = null,
         NatsJSOpts? jsOpts = null,
+        UnreadablePayload unreadable = UnreadablePayload.Fail,
         CancellationToken cancellationToken = default)
     {
         return AsyncEnumerableSource.Create(
-            stop => Task.FromResult(NextOrNone(stop)),
-            cancellationToken);
+                stop => Task.FromResult(TerminateSkipped(NextOrNone(stop), unreadable, stop)),
+                cancellationToken)
+            .HandleUnreadable(unreadable, message => message.Error);
 
         async IAsyncEnumerable<INatsJSMsg<T>> NextOrNone([EnumeratorCancellation] CancellationToken stop)
         {
@@ -317,6 +326,7 @@ public static class JetStream
         ArgumentNullException.ThrowIfNull(subjectSelector);
         ArgumentNullException.ThrowIfNull(mapMsg);
         ArgumentNullException.ThrowIfNull(mapOutput);
+        RejectSharedMessageId(opts);
 
         var context = CreateContext(connection, jsOpts);
 
@@ -330,9 +340,7 @@ public static class JetStream
                 headers: null,
                 cancellationToken);
 
-            // Not EnsureSuccess: it also throws for duplicates, and a deduplicated message is safely stored.
-            if (failOnRejection && ack.Error is { } error)
-                throw new NatsJSApiException(error);
+            ThrowIfRejected(ack, failOnRejection);
 
             return mapOutput(input, ack);
         });
@@ -452,6 +460,41 @@ public static class JetStream
 
     private static Sink<PubAckResponse, Task<long>> CountAccepted =>
         Sink.Aggregate<PubAckResponse, long>(0L, (count, ack) => ack.Error is null ? count + 1 : count);
+
+    /// <summary>
+    /// Terminates unreadable messages when they are to be skipped. They would be redelivered otherwise.
+    /// </summary>
+    private static async IAsyncEnumerable<INatsJSMsg<T>> TerminateSkipped<T>(
+        IAsyncEnumerable<INatsJSMsg<T>> messages,
+        UnreadablePayload unreadable,
+        [EnumeratorCancellation] CancellationToken stop)
+    {
+        await foreach (var message in messages.WithCancellation(stop))
+        {
+            if (message.Error != null && unreadable == UnreadablePayload.Skip)
+                await message.AckTerminateAsync(cancellationToken: stop);
+            else
+                yield return message;
+        }
+    }
+
+    private static void ThrowIfRejected(PubAckResponse ack, bool failOnRejection)
+    {
+        // Not EnsureSuccess: it also throws for duplicates, and a deduplicated message is safely stored.
+        if (failOnRejection && ack.Error is { } error)
+            throw new NatsJSApiException(error);
+    }
+
+    private static void RejectSharedMessageId(NatsJSPubOpts? opts)
+    {
+        if (opts?.MsgId != null)
+        {
+            throw new ArgumentException(
+                "MsgId would apply to every message of the stream, so the server would drop all but the first as " +
+                $"duplicates. Set it per message, with {nameof(JsPublishMessageFlow)}.",
+                nameof(opts));
+        }
+    }
 
     private static NatsJSContext CreateContext(INatsConnection connection, NatsJSOpts? jsOpts) =>
         new(connection, jsOpts ?? new NatsJSOpts(connection.Opts));

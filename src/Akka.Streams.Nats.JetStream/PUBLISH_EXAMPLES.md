@@ -1,4 +1,4 @@
-﻿# JetStream Publish Flows Examples! 📤✨
+# JetStream Publish Flows Examples! 📤✨
 
 Super kawaii examples showing how to publish messages to NATS JetStream using Akka.Streams~! uwu
 
@@ -139,8 +139,7 @@ Control publish behavior with JetStream options~!
 // Setup JetStream publish options! (◕‿◕)✨
 var pubOpts = new NatsJSPubOpts
 {
-    MsgId = "unique-msg-id",  // Deduplication ID
-    ExpectedLastMsgId = "previous-msg-id",  // Optimistic concurrency
+    ExpectedStream = "my-stream",  // Reject the message if another stream captures the subject
     Timeout = TimeSpan.FromSeconds(5)
 };
 
@@ -259,8 +258,7 @@ Control publish behavior with JetStream options~!
 ```csharp
 var pubOpts = new NatsJSPubOpts
 {
-    Timeout = TimeSpan.FromSeconds(5),
-    MsgId = "batch-123"  // Deduplication
+    Timeout = TimeSpan.FromSeconds(5)
 };
 
 var sink = DSL.JsPublishSink<string>(

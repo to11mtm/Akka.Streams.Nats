@@ -89,36 +89,13 @@ var source2 = DSL.WatchPattern<Config>(
 
 ## Implementation Details 🎀
 
-### Uses UnfoldResourceAsync Pattern
+### Lifecycle
 
-Just like the Subscribe DSL, this uses `Source.UnfoldResourceAsync` for proper lifecycle management:
+The watch starts when the stream starts. When the stream stops, the pending read is cancelled and the watch is dropped on
+the server.
 
-```csharp
-Source.UnfoldResourceAsync<NatsKVEntry<T>, (INatsKVStore, IAsyncEnumerator<NatsKVEntry<T>>)>(
-    create: async () =>
-    {
-        // Set up JetStream context
-        // Get KV store
-        // Start watching
-        // Return (store, enumerator)
-    },
-    read: async state =>
-    {
-        // Pull next entry from watcher
-        // Return Option.Create(entry) or Option.None
-    },
-    close: async state =>
-    {
-        // Dispose enumerator
-        // Return Done.Instance
-    });
-```
-
-**Benefits**:
-- ✅ Automatic resource cleanup
-- ✅ Proper backpressure handling
-- ✅ Clean separation of lifecycle phases
-- ✅ No manual task management needed!
+An entry whose value cannot be deserialized fails the stream. Pass `unreadable: UnreadablePayload.Skip` to leave it out,
+or `UnreadablePayload.Emit` to check `entry.Error` yourself.
 
 ### What Gets Watched? 👀
 
@@ -211,14 +188,6 @@ My DSL does the exact same thing but:
 - ✅ Integrates with Akka.Streams operators (Filter, GroupedWithin, etc.)
 - ✅ Proper backpressure support
 - ✅ Clean shutdown when stream completes
-
-## Why UnfoldResourceAsync is Perfect Here! (◕‿◕)♡
-
-1. **Resource Creation** - Sets up JetStream context and KV store
-2. **Async Streaming** - Pulls entries from the async enumerator
-3. **Clean Disposal** - Automatically disposes enumerator when stream completes
-4. **No GraphStage Needed** - Much simpler than writing custom GraphStage!
-5. **Backpressure** - Built-in backpressure handling
 
 ## Testing Ideas 🧪
 

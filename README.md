@@ -63,6 +63,29 @@ await JetStream.Consume<string>(connection, stream: "ORDERS", consumer: "billing
 
 The stream and the consumer must already exist.
 
+### Consume, publish, acknowledge
+
+`JsPublishMessage` gives each message its own subject, headers and message ID, and carries a value through to the
+result. Pass the consumed message along to acknowledge it only after the new one is stored:
+
+```csharp
+var running = JetStream.Consume<string>(connection, stream: "ORDERS", consumer: "billing")
+    .Select(order => JsPublishMessage.Create("invoices.new", $"Invoice for {order.Data}", order) with
+    {
+        MsgId = $"invoice-{order.Metadata!.Value.Sequence.Stream}"
+    })
+    .Via(JetStream.JsPublishMessageFlow<string, INatsJSMsg<string>>(connection, parallelism: 8))
+    .Select(result => JsAck.Ack(result.PassThrough))
+    .ToMaterialized(JetStream.JsAckSink(parallelism: 8), DrainingControl.Create)
+    .Run(materializer);
+
+// Later: stop consuming, finish what is in the stream, then shut down.
+await running.DrainAsync();
+```
+
+`JsAck` also has `Nak` (deliver again, with an optional delay), `Terminate` (never deliver again) and `InProgress`.
+This example also needs `using NATS.Client.JetStream;` and `using Akka.Streams.Nats;`.
+
 ## Key-value store
 
 ```csharp
@@ -78,9 +101,16 @@ await NatsKVDsl.WatchPattern<string>(connection, "settings", "app.>")
 - **Failures.** A publish that throws fails the stream, and the task of a publish sink faults. A message that JetStream
   rejects does the same with `NatsJSApiException`. Pass `failOnRejection: false` to inspect `PubAckResponse.Error`
   yourself; the sinks then count only accepted messages. A message the server recognises as a duplicate is not a failure.
+- **Unreadable payloads.** A message or reply that cannot be deserialized fails the stream. Sources take
+  `unreadable: UnreadablePayload.Skip` to leave such messages out, or `Emit` to check `message.Error` yourself. With
+  `Skip`, `Consume`, `Fetch` and `Next` also terminate the message, so the server does not deliver it again.
+- **Slow subscribers.** Core NATS does not wait for a slow subscriber. Once the buffer of a subscription is full (16,384
+  messages by default), new messages are dropped. Pass `failOnDroppedMessages: true` to `Subscribe` to fail the stream
+  when that happens, or use JetStream if you cannot lose messages.
 - **Parallelism.** Publish and request flows and sinks run one operation at a time by default. Raise `parallelism` for
   more throughput. Results keep the input order, but messages can reach the server out of order.
-- **Cancellation.** Stopping a JetStream or key-value source cancels its open pull or watch on the server. Messages that
+- **Stopping.** JetStream sources materialize an `ISourceControl` to stop them from outside the stream. Stopping a
+  JetStream or key-value source cancels its open pull or watch on the server. Messages that
   were already delivered but not acknowledged are redelivered after the consumer's ack wait.
 
 ## Building
