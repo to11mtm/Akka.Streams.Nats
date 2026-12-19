@@ -96,6 +96,21 @@ await NatsKVDsl.WatchPattern<string>(connection, "settings", "app.>")
     .RunForeach(entry => Console.WriteLine($"{entry.Key} = {entry.Value}"), materializer);
 ```
 
+## Serialization
+
+NATS.Net serializes the payloads. A plain connection handles strings, numbers and bytes; add
+`NATS.Client.Serializers.Json` for your own types. If your messages already have Akka serializers, NATS can use those
+instead: pass an `AkkaNatsSerializer<T>` to an operation, or set an `AkkaNatsSerializerRegistry` for a whole connection.
+Both are opt-in. On the 0.2.x line they work with Akka's `SerializerV2` without extra copies.
+
+## Guides and examples
+
+- [Core NATS](https://github.com/to11mtm/Akka.Streams.Nats/blob/main/docs/core-nats.md)
+- [JetStream](https://github.com/to11mtm/Akka.Streams.Nats/blob/main/docs/jetstream.md)
+- [Key-value store](https://github.com/to11mtm/Akka.Streams.Nats/blob/main/docs/key-value.md)
+- [Serialization](https://github.com/to11mtm/Akka.Streams.Nats/blob/main/docs/serialization.md)
+- [Runnable examples](https://github.com/to11mtm/Akka.Streams.Nats/tree/main/src/Akka.Streams.Nats.Examples)
+
 ## Behaviour to know about
 
 - **Failures.** A publish that throws fails the stream, and the task of a publish sink faults. A message that JetStream

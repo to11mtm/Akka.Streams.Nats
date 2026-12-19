@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <PackageReference Include="Akka.Streams" Version="$(AkkaVersion)" />
+    <PackageReference Include="NATS.Client.Core" Version="$(NatsVersion)" />
   </ItemGroup>
 
 </Project>

@@ -11,6 +11,8 @@
 
     <AkkaVersion>1.6.0-beta10</AkkaVersion>
     <NatsVersion>3.4.1</NatsVersion>
+    <!-- Akka 1.6 added serializers that work on buffers (SerializerV2). -->
+    <DefineConstants Condition="$(AkkaVersion.StartsWith('1.6'))">$(DefineConstants);AKKA_1_6</DefineConstants>
   </PropertyGroup>
 
   <!-- Shared by every package. A project ships only if it sets IsPackable itself. -->

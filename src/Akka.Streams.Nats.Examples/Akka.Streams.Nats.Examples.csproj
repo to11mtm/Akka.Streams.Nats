@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Akka.Streams" Version="$(AkkaVersion)" />
+    <PackageReference Include="NATS.Client.KeyValueStore" Version="$(NatsVersion)" />
+    <PackageReference Include="NATS.Client.Serializers.Json" Version="$(NatsVersion)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Akka.Streams.Nats.JetStream\Akka.Streams.Nats.JetStream.csproj" />
+    <ProjectReference Include="..\Akka.Streams.Nats.KeyValueStore\Akka.Streams.Nats.KeyValueStore.csproj" />
+    <ProjectReference Include="..\Akka.Streams.Nats.PubSub\Akka.Streams.Nats.PubSub.csproj" />
+  </ItemGroup>
+
+</Project>

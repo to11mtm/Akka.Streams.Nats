@@ -7,44 +7,23 @@ using NATS.Client.JetStream.Models;
 
 namespace Akka.Streams.Nats.JetStream;
 
-/// <summary>
-/// Super kawaii DSL for NATS JetStream operations with Akka.Streams~! 🚀✨
-/// Subscribe to streams and consume messages with full control over acknowledgments! uwu
-/// </summary>
+/// <summary>Sources, flows and sinks for NATS JetStream.</summary>
 /// <remarks>
-/// CopilotNotes: This provides Source factories for JetStream subscriptions.
-/// The pull on the server is cancelled when the stream stops.
-/// Emits INatsJSMsg by default so consumers can handle acks, metadata, and headers! (◕‿◕)♡
+/// Streams and consumers must exist already. The sources do not acknowledge messages: do it with
+/// <see cref="JsAckSink"/> or with the methods of the message.
 /// </remarks>
 public static partial class JetStream
 {
-    /// <summary>
-    /// Creates a Source that consumes messages from a JetStream consumer~! 🚀✨
-    /// Emits INatsJSMsg so you have full control over acknowledgments and metadata! uwu~
-    /// </summary>
-    /// <typeparam name="T">The type to deserialize message data into! 🌸</typeparam>
-    /// <param name="connection">The NATS connection to use (must be connected!) ✨</param>
-    /// <param name="stream">The name of the JetStream stream! 📦</param>
-    /// <param name="consumer">The name of the consumer! 👤</param>
-    /// <param name="serializer">Optional serializer for custom types~! uwu</param>
-    /// <param name="opts">Optional consumer consume options! 🎀</param>
-    /// <param name="jsOpts">Optional JetStream options! 🌸</param>
+    /// <summary>Creates a source that emits the messages of a consumer, and keeps waiting for more.</summary>
+    /// <remarks>Acknowledge each message once it is processed. Otherwise the server delivers it again.</remarks>
+    /// <param name="connection">The NATS connection.</param>
+    /// <param name="stream">The name of the JetStream stream. It must exist.</param>
+    /// <param name="consumer">The name of the consumer. It must exist.</param>
+    /// <param name="serializer">The payload serializer. Defaults to the one of the connection.</param>
+    /// <param name="opts">How many messages to request ahead, and for how long.</param>
+    /// <param name="jsOpts">JetStream options, such as the domain. Defaults to the settings of the connection.</param>
     /// <param name="unreadable">What to do with a message whose payload cannot be deserialized.</param>
-    /// <param name="cancellationToken">Optional cancellation token to stop consuming! (◕‿◕)♡</param>
-    /// <returns>A Source that emits JetStream messages with full metadata! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
-    /// <example>
-    /// var source = DSL.Consume&lt;OrderEvent&gt;(connection, "ORDERS", "order-processor");
-    /// source
-    ///   .RunForeach(async msg => {
-    ///     ProcessOrder(msg.Data);
-    ///     await msg.AckAsync(); // Explicitly acknowledge!
-    ///   }, materializer);
-    /// </example>
-    /// <remarks>
-    /// The materialized control stops the source and lets messages that are in the stream finish.
-    /// The consumer is created, messages are pulled from the async enumerable, and cleanup happens automatically! ✨
-    /// You MUST acknowledge messages yourself using msg.AckAsync() or other ack methods!
-    /// </remarks>
+    /// <param name="cancellationToken">Completes the stream when cancelled.</param>
     public static Source<INatsJSMsg<T>, ISourceControl> Consume<T>(
         INatsConnection connection,
         string stream,
@@ -62,34 +41,19 @@ public static partial class JetStream
         }, cancellationToken).HandleUnreadable(unreadable, message => message.Error);
     }
 
-    /// <summary>
-    /// Creates a Source that consumes messages from a JetStream stream using an ORDERED consumer~! 🎯✨
-    /// Ordered consumers guarantee exactly-once, in-order delivery with automatic ack management! uwu~
-    /// </summary>
-    /// <typeparam name="T">The type to deserialize message data into! 🌸</typeparam>
-    /// <param name="connection">The NATS connection to use (must be connected!) ✨</param>
-    /// <param name="stream">The name of the JetStream stream! 📦</param>
-    /// <param name="serializer">Optional serializer for custom types~! uwu</param>
-    /// <param name="opts">Optional ordered consumer configuration! 🎀</param>
-    /// <param name="consumeOpts">Optional consumer consume options! 🎀</param>
-    /// <param name="jsOpts">Optional JetStream options! 🌸</param>
-    /// <param name="unreadable">What to do with a message whose payload cannot be deserialized.</param>
-    /// <param name="cancellationToken">Optional cancellation token to stop consuming! (◕‿◕)♡</param>
-    /// <returns>A Source that emits JetStream messages in order with automatic acks! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
-    /// <example>
-    /// var source = DSL.ConsumeOrdered&lt;OrderEvent&gt;(connection, "ORDERS");
-    /// source
-    ///   .RunForeach(msg => {
-    ///     ProcessOrder(msg.Data);
-    ///     // No need to manually ack - ordered consumers handle it automatically! ✨
-    ///   }, materializer);
-    /// </example>
+    /// <summary>Creates a source that emits the messages of a stream in order, and keeps waiting for more.</summary>
     /// <remarks>
-    /// CopilotNotes: Uses CreateOrderedConsumerAsync which creates an ephemeral consumer with ordering guarantees!
-    /// Ordered consumers automatically handle acknowledgments, redelivery on failures, and sequence gaps! (◕‿◕)♡
-    /// Perfect for when you NEED messages in exact order and don't want to manage acks yourself! uwu~
-    /// The consumer is auto-deleted when the stream completes or errors! 🧹✨
+    /// It creates its own temporary consumer, which needs no acknowledgements. Use it to read a stream from some
+    /// point on, not to share work.
     /// </remarks>
+    /// <param name="connection">The NATS connection.</param>
+    /// <param name="stream">The name of the JetStream stream. It must exist.</param>
+    /// <param name="serializer">The payload serializer. Defaults to the one of the connection.</param>
+    /// <param name="opts">Where to start, and which subjects to include.</param>
+    /// <param name="consumeOpts">How many messages to request ahead, and for how long.</param>
+    /// <param name="jsOpts">JetStream options, such as the domain. Defaults to the settings of the connection.</param>
+    /// <param name="unreadable">What to do with a message whose payload cannot be deserialized.</param>
+    /// <param name="cancellationToken">Completes the stream when cancelled.</param>
     public static Source<INatsJSMsg<T>, ISourceControl> ConsumeOrdered<T>(
         INatsConnection connection,
         string stream,
@@ -107,36 +71,17 @@ public static partial class JetStream
         }, cancellationToken).HandleUnreadable(unreadable, message => message.Error);
     }
 
-    /// <summary>
-    /// Creates a Source that fetches a specific number of messages from a JetStream consumer~! 📨✨
-    /// Perfect for batch processing! Completes when all messages are fetched! uwu~
-    /// </summary>
-    /// <typeparam name="T">The type to deserialize message data into! 🌸</typeparam>
-    /// <param name="connection">The NATS connection to use (must be connected!) ✨</param>
-    /// <param name="stream">The name of the JetStream stream! 📦</param>
-    /// <param name="consumer">The name of the consumer! 👤</param>
-    /// <param name="maxMsgs">Maximum number of messages to fetch! 📊</param>
-    /// <param name="serializer">Optional serializer for custom types~! uwu</param>
-    /// <param name="opts">Optional fetch options! 🎀</param>
-    /// <param name="jsOpts">Optional JetStream options! 🌸</param>
+    /// <summary>Creates a source that emits a limited number of messages of a consumer, then completes.</summary>
+    /// <remarks>It completes with fewer messages when no more arrive before the fetch expires.</remarks>
+    /// <param name="connection">The NATS connection.</param>
+    /// <param name="stream">The name of the JetStream stream. It must exist.</param>
+    /// <param name="consumer">The name of the consumer. It must exist.</param>
+    /// <param name="maxMsgs">The largest number of messages to fetch. Ignored if <c>opts</c> sets it.</param>
+    /// <param name="serializer">The payload serializer. Defaults to the one of the connection.</param>
+    /// <param name="opts">Limits of the fetch, such as how long to wait.</param>
+    /// <param name="jsOpts">JetStream options, such as the domain. Defaults to the settings of the connection.</param>
     /// <param name="unreadable">What to do with a message whose payload cannot be deserialized.</param>
-    /// <param name="cancellationToken">Optional cancellation token! (◕‿◕)♡</param>
-    /// <returns>A Source that emits up to maxMsgs messages then completes! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
-    /// <example>
-    /// // Fetch and process 100 messages at a time
-    /// var source = DSL.Fetch&lt;LogEntry&gt;(connection, "LOGS", "log-processor", 100);
-    /// source
-    ///   .MapAsync(4, async msg => {
-    ///     await ProcessLog(msg.Data);
-    ///     await msg.AckAsync();
-    ///     return msg;
-    ///   })
-    ///   .RunWith(Sink.Ignore&lt;INatsJSMsg&lt;LogEntry&gt;&gt;(), materializer);
-    /// </example>
-    /// <remarks>
-    /// CopilotNotes: Uses Fetch instead of Consume for bounded message retrieval.
-    /// Great for batch processing patterns where you want to process a specific number of messages! ✨
-    /// </remarks>
+    /// <param name="cancellationToken">Completes the stream when cancelled.</param>
     public static Source<INatsJSMsg<T>, ISourceControl> Fetch<T>(
         INatsConnection connection,
         string stream,
@@ -159,34 +104,16 @@ public static partial class JetStream
         }, cancellationToken).HandleUnreadable(unreadable, message => message.Error);
     }
 
-    /// <summary>
-    /// Creates a Source that fetches the next available message from a JetStream consumer~! 📬✨
-    /// Completes after emitting one message! Perfect for single-message processing! uwu~
-    /// </summary>
-    /// <typeparam name="T">The type to deserialize message data into! 🌸</typeparam>
-    /// <param name="connection">The NATS connection to use (must be connected!) ✨</param>
-    /// <param name="stream">The name of the JetStream stream! 📦</param>
-    /// <param name="consumer">The name of the consumer! 👤</param>
-    /// <param name="serializer">Optional serializer for custom types~! uwu</param>
-    /// <param name="opts">Optional next options! 🎀</param>
-    /// <param name="jsOpts">Optional JetStream options! 🌸</param>
+    /// <summary>Creates a source that emits the next message of a consumer, then completes.</summary>
+    /// <remarks>It completes without a message when none arrives before the request expires.</remarks>
+    /// <param name="connection">The NATS connection.</param>
+    /// <param name="stream">The name of the JetStream stream. It must exist.</param>
+    /// <param name="consumer">The name of the consumer. It must exist.</param>
+    /// <param name="serializer">The payload serializer. Defaults to the one of the connection.</param>
+    /// <param name="opts">How long to wait.</param>
+    /// <param name="jsOpts">JetStream options, such as the domain. Defaults to the settings of the connection.</param>
     /// <param name="unreadable">What to do with a message whose payload cannot be deserialized.</param>
-    /// <param name="cancellationToken">Optional cancellation token! (◕‿◕)♡</param>
-    /// <returns>A Source that emits one message then completes! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
-    /// <example>
-    /// // Process messages one at a time with a repeat source
-    /// var singleMessageSource = DSL.Next&lt;Command&gt;(connection, "COMMANDS", "cmd-processor");
-    /// Source
-    ///   .Repeat(singleMessageSource)
-    ///   .RunForeach(async msg => {
-    ///     await ExecuteCommand(msg.Data);
-    ///     await msg.AckAsync();
-    ///   }, materializer);
-    /// </example>
-    /// <remarks>
-    /// CopilotNotes: Uses NextAsync for single message retrieval.
-    /// Can be combined with Source.Repeat for controlled polling patterns! ✨
-    /// </remarks>
+    /// <param name="cancellationToken">Completes the stream when cancelled.</param>
     public static Source<INatsJSMsg<T>, ISourceControl> Next<T>(
         INatsConnection connection,
         string stream,
@@ -211,42 +138,29 @@ public static partial class JetStream
     }
 
     /// <summary>
-    /// Creates a Flow that publishes each input element to a fixed JetStream subject~! 📤✨
-    /// Emits a mapped output value after each successful publish! uwu~
+    /// Creates a flow that publishes a message for every element to one subject, and emits a value made from the
+    /// element and the answer of the server.
     /// </summary>
-    /// <typeparam name="TIn">Input element type</typeparam>
-    /// <typeparam name="TMsg">Message type to publish to JetStream</typeparam>
-    /// <typeparam name="TOut">Output element type</typeparam>
-    /// <param name="connection">The NATS connection to use (must be connected!) ✨</param>
-    /// <param name="subject">The subject to publish messages to! 📨</param>
-    /// <param name="mapMsg">Function to map input elements to messages! 🗺️</param>
-    /// <param name="mapOutput">Function to map (input, PubAckResponse) to output! (◕‿◕)♡</param>
-    /// <param name="serializer">Optional serializer for custom types~! uwu</param>
-    /// <param name="opts">Optional JetStream publish options! 🎀</param>
-    /// <param name="jsOpts">Optional JetStream context options! 🌸</param>
-    /// <param name="parallelism">How many publishes may be in flight at once. Results keep the input order. With more than one, messages can reach the server out of order.</param>
-    /// <param name="failOnRejection">
-    /// When true (the default), a message that the server rejects fails the stream with <see cref="NatsJSApiException"/>.
-    /// When false, check <see cref="PubAckResponse.Error"/> in the output mapper.
+    /// <param name="connection">The NATS connection.</param>
+    /// <param name="subject">The subject to publish to. A JetStream stream must listen to it.</param>
+    /// <param name="mapMsg">Returns the payload for an element.</param>
+    /// <param name="mapOutput">Returns what the flow emits for an element and the answer of the server.</param>
+    /// <param name="serializer">The payload serializer. Defaults to the one of the connection.</param>
+    /// <param name="opts">
+    /// Publish options for all messages. A <c>MsgId</c> is not allowed here, because the server would drop all
+    /// messages but the first as duplicates. Set it per message with
+    /// <see cref="JsPublishMessageFlow{T,TPassThrough}"/>.
     /// </param>
-    /// <param name="cancellationToken">Optional cancellation token! (◕‿◕)♡</param>
-    /// <returns>A Flow that publishes to JetStream and emits mapped outputs! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
-    /// <example>
-    /// var flow = DSL.JsPublish&lt;OrderEvent, OrderEvent, OrderPublished&gt;(
-    ///     connection,
-    ///     "orders.created",
-    ///     mapMsg: order => order,
-    ///     mapOutput: (order, ack) => new OrderPublished(order.Id, ack.Seq));
-    /// 
-    /// Source.From(orders)
-    ///   .Via(flow)
-    ///   .RunWith(Sink.Ignore&lt;OrderPublished&gt;(), materializer);
-    /// </example>
-    /// <remarks>
-    /// CopilotNotes: Uses FlowWithResourceAsync to manage the JetStream context lifecycle.
-    /// The context is created once on stream start, reused for all publishes, and no explicit cleanup needed! ✨
-    /// PubAckResponse contains sequence number, stream name, and duplicate detection info! uwu~
-    /// </remarks>
+    /// <param name="jsOpts">JetStream options, such as the domain. Defaults to the settings of the connection.</param>
+    /// <param name="parallelism">
+    /// How many operations may be in flight at once. Results keep the input order, but with more than one, messages
+    /// can reach the server out of order.
+    /// </param>
+    /// <param name="failOnRejection">
+    /// When true (the default), a message that the server rejects fails the stream with
+    /// <see cref="NatsJSApiException"/>. When false, check <c>PubAckResponse.Error</c>.
+    /// </param>
+    /// <param name="cancellationToken">Fails the stream when cancelled.</param>
     public static Flow<TIn, TOut, NotUsed> JsPublish<TIn, TMsg, TOut>(
         INatsConnection connection,
         string subject,
@@ -275,41 +189,29 @@ public static partial class JetStream
     }
 
     /// <summary>
-    /// Creates a Flow that publishes each input element to a dynamically selected JetStream subject~! 📤✨
-    /// Subject is determined per element using the subjectSelector function! Maximum flexibility~! uwu~
+    /// Creates a flow that publishes a message for every element to a subject of its own, and emits a value made
+    /// from the element and the answer of the server.
     /// </summary>
-    /// <typeparam name="TIn">Input element type</typeparam>
-    /// <typeparam name="TMsg">Message type to publish to JetStream</typeparam>
-    /// <typeparam name="TOut">Output element type</typeparam>
-    /// <param name="connection">The NATS connection to use (must be connected!) ✨</param>
-    /// <param name="subjectSelector">Function to select subject per input element! 🗺️</param>
-    /// <param name="mapMsg">Function to map input elements to messages! 🗺️</param>
-    /// <param name="mapOutput">Function to map (input, PubAckResponse) to output! (◕‿◕)♡</param>
-    /// <param name="serializer">Optional serializer for custom types~! uwu</param>
-    /// <param name="opts">Optional JetStream publish options! 🎀</param>
-    /// <param name="jsOpts">Optional JetStream context options! 🌸</param>
-    /// <param name="parallelism">How many publishes may be in flight at once. Results keep the input order. With more than one, messages can reach the server out of order.</param>
-    /// <param name="failOnRejection">
-    /// When true (the default), a message that the server rejects fails the stream with <see cref="NatsJSApiException"/>.
-    /// When false, check <see cref="PubAckResponse.Error"/> in the output mapper.
+    /// <param name="connection">The NATS connection.</param>
+    /// <param name="subjectSelector">Returns the subject for an element. A JetStream stream must listen to it.</param>
+    /// <param name="mapMsg">Returns the payload for an element.</param>
+    /// <param name="mapOutput">Returns what the flow emits for an element and the answer of the server.</param>
+    /// <param name="serializer">The payload serializer. Defaults to the one of the connection.</param>
+    /// <param name="opts">
+    /// Publish options for all messages. A <c>MsgId</c> is not allowed here, because the server would drop all
+    /// messages but the first as duplicates. Set it per message with
+    /// <see cref="JsPublishMessageFlow{T,TPassThrough}"/>.
     /// </param>
-    /// <param name="cancellationToken">Optional cancellation token! (◕‿◕)♡</param>
-    /// <returns>A Flow that publishes to JetStream with dynamic subjects! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
-    /// <example>
-    /// var flow = DSL.JsPublishDynamic&lt;Event, Event, EventPublished&gt;(
-    ///     connection,
-    ///     subjectSelector: evt => $"events.{evt.Type}",
-    ///     mapMsg: evt => evt,
-    ///     mapOutput: (evt, ack) => new EventPublished(evt.Id, ack.Seq));
-    /// 
-    /// Source.From(events)
-    ///   .Via(flow)
-    ///   .RunWith(Sink.Ignore&lt;EventPublished&gt;(), materializer);
-    /// </example>
-    /// <remarks>
-    /// CopilotNotes: Uses FlowWithResourceAsync to manage the JetStream context lifecycle.
-    /// Perfect for routing messages to different subjects based on content! (◕‿◕)♡
-    /// </remarks>
+    /// <param name="jsOpts">JetStream options, such as the domain. Defaults to the settings of the connection.</param>
+    /// <param name="parallelism">
+    /// How many operations may be in flight at once. Results keep the input order, but with more than one, messages
+    /// can reach the server out of order.
+    /// </param>
+    /// <param name="failOnRejection">
+    /// When true (the default), a message that the server rejects fails the stream with
+    /// <see cref="NatsJSApiException"/>. When false, check <c>PubAckResponse.Error</c>.
+    /// </param>
+    /// <param name="cancellationToken">Fails the stream when cancelled.</param>
     public static Flow<TIn, TOut, NotUsed> JsPublishDynamic<TIn, TMsg, TOut>(
         INatsConnection connection,
         Func<TIn, string> subjectSelector,
@@ -346,37 +248,25 @@ public static partial class JetStream
         });
     }
 
-    /// <summary>
-    /// Creates a Sink that publishes each element to a fixed JetStream subject~! 📤✨
-    /// Materializes to a Task&lt;long&gt; representing the number of messages published! uwu~
-    /// </summary>
-    /// <typeparam name="T">The type of elements to publish</typeparam>
-    /// <param name="connection">The NATS connection to use (must be connected!) ✨</param>
-    /// <param name="subject">The subject to publish messages to! 📨</param>
-    /// <param name="serializer">Optional serializer for custom types~! uwu</param>
-    /// <param name="opts">Optional JetStream publish options! 🎀</param>
-    /// <param name="jsOpts">Optional JetStream context options! 🌸</param>
-    /// <param name="parallelism">How many publishes may be in flight at once. Results keep the input order. With more than one, messages can reach the server out of order.</param>
-    /// <param name="failOnRejection">
-    /// When true (the default), a message that the server rejects fails the stream with <see cref="NatsJSApiException"/>.
-    /// When false, rejected messages are left out of the count.
+    /// <summary>Creates a sink that publishes every element to one subject, and counts the accepted ones.</summary>
+    /// <param name="connection">The NATS connection.</param>
+    /// <param name="subject">The subject to publish to. A JetStream stream must listen to it.</param>
+    /// <param name="serializer">The payload serializer. Defaults to the one of the connection.</param>
+    /// <param name="opts">
+    /// Publish options for all messages. A <c>MsgId</c> is not allowed here, because the server would drop all
+    /// messages but the first as duplicates. Set it per message with
+    /// <see cref="JsPublishMessageFlow{T,TPassThrough}"/>.
     /// </param>
-    /// <param name="cancellationToken">Optional cancellation token! (◕‿◕)♡</param>
-    /// <returns>A Sink that publishes to JetStream and materializes to publish count! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
-    /// <example>
-    /// var sink = DSL.JsPublishSink&lt;OrderEvent&gt;(
-    ///     connection,
-    ///     "orders.created",
-    ///     serializer: NatsJsonSerializer&lt;OrderEvent&gt;.Default);
-    /// 
-    /// var count = await Source.From(orders)
-    ///   .RunWith(sink, materializer);
-    /// Console.WriteLine($"Published {count} orders!");
-    /// </example>
-    /// <remarks>
-    /// CopilotNotes: Creates a JetStream context once and reuses it for all publishes.
-    /// Materializes to the count of successfully published messages! ✨
-    /// </remarks>
+    /// <param name="jsOpts">JetStream options, such as the domain. Defaults to the settings of the connection.</param>
+    /// <param name="parallelism">
+    /// How many operations may be in flight at once. Results keep the input order, but with more than one, messages
+    /// can reach the server out of order.
+    /// </param>
+    /// <param name="failOnRejection">
+    /// When true (the default), a message that the server rejects fails the stream with
+    /// <see cref="NatsJSApiException"/>. When false, rejected messages are left out of the count.
+    /// </param>
+    /// <param name="cancellationToken">Fails the stream when cancelled.</param>
     public static Sink<T, Task<long>> JsPublishSink<T>(
         INatsConnection connection,
         string subject,
@@ -387,7 +277,7 @@ public static partial class JetStream
         bool failOnRejection = true,
         CancellationToken cancellationToken = default)
     {
-        // Use the Flow with a Sink.Aggregate to count published messages! (◕‿◕)✨
+        // Use the Flow with a Sink.Aggregate to count published messages.
         return JsPublish<T, T, PubAckResponse>(
             connection,
             subject,
@@ -403,36 +293,26 @@ public static partial class JetStream
     }
 
     /// <summary>
-    /// Creates a Sink that publishes each element to a dynamically selected JetStream subject~! 📤✨
-    /// Subject is determined per element using the subjectSelector function! uwu~
+    /// Creates a sink that publishes every element to a subject of its own, and counts the accepted ones.
     /// </summary>
-    /// <typeparam name="T">The type of elements to publish</typeparam>
-    /// <param name="connection">The NATS connection to use (must be connected!) ✨</param>
-    /// <param name="subjectSelector">Function to select subject per element! 🗺️</param>
-    /// <param name="serializer">Optional serializer for custom types~! uwu</param>
-    /// <param name="opts">Optional JetStream publish options! 🎀</param>
-    /// <param name="jsOpts">Optional JetStream context options! 🌸</param>
-    /// <param name="parallelism">How many publishes may be in flight at once. Results keep the input order. With more than one, messages can reach the server out of order.</param>
-    /// <param name="failOnRejection">
-    /// When true (the default), a message that the server rejects fails the stream with <see cref="NatsJSApiException"/>.
-    /// When false, rejected messages are left out of the count.
+    /// <param name="connection">The NATS connection.</param>
+    /// <param name="subjectSelector">Returns the subject for an element. A JetStream stream must listen to it.</param>
+    /// <param name="serializer">The payload serializer. Defaults to the one of the connection.</param>
+    /// <param name="opts">
+    /// Publish options for all messages. A <c>MsgId</c> is not allowed here, because the server would drop all
+    /// messages but the first as duplicates. Set it per message with
+    /// <see cref="JsPublishMessageFlow{T,TPassThrough}"/>.
     /// </param>
-    /// <param name="cancellationToken">Optional cancellation token! (◕‿◕)♡</param>
-    /// <returns>A Sink that publishes to dynamic JetStream subjects! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
-    /// <example>
-    /// var sink = DSL.JsPublishSinkDynamic&lt;Event&gt;(
-    ///     connection,
-    ///     subjectSelector: evt => $"events.{evt.Type}",
-    ///     serializer: NatsJsonSerializer&lt;Event&gt;.Default);
-    /// 
-    /// var count = await Source.From(events)
-    ///   .RunWith(sink, materializer);
-    /// Console.WriteLine($"Published {count} events!");
-    /// </example>
-    /// <remarks>
-    /// CopilotNotes: Perfect for routing messages to different subjects based on content!
-    /// Uses the dynamic flow internally and counts successful publishes! (◕‿◕)♡
-    /// </remarks>
+    /// <param name="jsOpts">JetStream options, such as the domain. Defaults to the settings of the connection.</param>
+    /// <param name="parallelism">
+    /// How many operations may be in flight at once. Results keep the input order, but with more than one, messages
+    /// can reach the server out of order.
+    /// </param>
+    /// <param name="failOnRejection">
+    /// When true (the default), a message that the server rejects fails the stream with
+    /// <see cref="NatsJSApiException"/>. When false, rejected messages are left out of the count.
+    /// </param>
+    /// <param name="cancellationToken">Fails the stream when cancelled.</param>
     public static Sink<T, Task<long>> JsPublishSinkDynamic<T>(
         INatsConnection connection,
         Func<T, string> subjectSelector,
@@ -443,7 +323,7 @@ public static partial class JetStream
         bool failOnRejection = true,
         CancellationToken cancellationToken = default)
     {
-        // Use the dynamic Flow with a Sink.Aggregate to count published messages! (◕‿◕)✨
+        // Use the dynamic Flow with a Sink.Aggregate to count published messages.
         return JsPublishDynamic<T, T, PubAckResponse>(
             connection,
             subjectSelector,
@@ -461,9 +341,6 @@ public static partial class JetStream
     private static Sink<PubAckResponse, Task<long>> CountAccepted =>
         Sink.Aggregate<PubAckResponse, long>(0L, (count, ack) => ack.Error is null ? count + 1 : count);
 
-    /// <summary>
-    /// Terminates unreadable messages when they are to be skipped. They would be redelivered otherwise.
-    /// </summary>
     private static async IAsyncEnumerable<INatsJSMsg<T>> TerminateSkipped<T>(
         IAsyncEnumerable<INatsJSMsg<T>> messages,
         UnreadablePayload unreadable,

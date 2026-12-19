@@ -7,6 +7,7 @@
 
     <ItemGroup>
         <PackageReference Include="Akka.Streams" Version="$(AkkaVersion)" />
+        <PackageReference Include="Akka.Serialization.V2" Version="$(AkkaVersion)" Condition="$(AkkaVersion.StartsWith('1.6'))" />
         <PackageReference Include="coverlet.collector" Version="6.0.0"/>
         <PackageReference Include="Docker.DotNet" Version="3.125.15" />
         <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0"/>
@@ -21,6 +22,7 @@
     </ItemGroup>
 
     <ItemGroup>
+      <ProjectReference Include="..\Akka.Streams.Nats.Examples\Akka.Streams.Nats.Examples.csproj" />
       <ProjectReference Include="..\Akka.Streams.Nats.KeyValueStore\Akka.Streams.Nats.KeyValueStore.csproj" />
       <ProjectReference Include="..\Akka.Streams.Nats.PubSub\Akka.Streams.Nats.PubSub.csproj" />
       <ProjectReference Include="..\Akka.Streams.Nats.JetStream\Akka.Streams.Nats.JetStream.csproj" />
