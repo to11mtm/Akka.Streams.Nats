@@ -29,9 +29,10 @@ internal sealed class Subscription<T>
         string subject,
         string? queueGroup,
         NatsSubOpts? opts,
+        INatsDeserialize<T>? serializer,
         bool failOnDroppedMessages)
     {
-        var subscription = await connection.SubscribeCoreAsync<T>(subject, queueGroup: queueGroup, opts: opts);
+        var subscription = await connection.SubscribeCoreAsync(subject, queueGroup, serializer, opts);
         return new Subscription<T>(connection, subscription, failOnDroppedMessages);
     }
 

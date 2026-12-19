@@ -7,114 +7,64 @@ using NATS.Client.KeyValueStore;
 
 namespace Akka.Streams.Nats.KeyValueStore;
 
-/// <summary>
-/// Retry decision for KV TryUpdate operations! 🔄✨
-/// Tells the retry loop whether to continue or stop! uwu~
-/// </summary>
-/// <typeparam name="TMsg">The message type to store in KV! 🌸</typeparam>
-/// <remarks>
-/// CopilotNotes: This is used by KvTryUpdateWithRetry to let users decide whether to
-/// retry with a new value/revision or give up. Pattern matching friendly! (◕‿◕)♡
-/// </remarks>
+/// <summary>What to do after an update failed.</summary>
 public abstract record KvRetryDecision<TMsg>
 {
-    /// <summary>
-    /// Stop retrying and emit the result! 🛑
-    /// </summary>
-    /// <param name="FinalResult">The final result to emit (success or failure)! ✨</param>
+    /// <summary>Give up.</summary>
+    /// <param name="FinalResult">The result to pass on.</param>
     public sealed record Stop(NatsResult<ulong> FinalResult) : KvRetryDecision<TMsg>;
-    
-    /// <summary>
-    /// Retry the update with new parameters! 🔄✨
-    /// </summary>
-    /// <param name="NewValue">The new value to try updating with! 📝</param>
-    /// <param name="NewRevision">The new expected revision! 🔢</param>
+
+    /// <summary>Try again.</summary>
+    /// <param name="NewValue">The value to store.</param>
+    /// <param name="NewRevision">The revision that the key must have.</param>
     public sealed record Retry(TMsg NewValue, ulong NewRevision) : KvRetryDecision<TMsg>;
 }
 
-/// <summary>
-/// Context passed to the retry decision function! 📊✨
-/// Contains all the info needed to make smart retry decisions! uwu~
-/// </summary>
-/// <typeparam name="TIn">The original input type! 🌸</typeparam>
-/// <typeparam name="TMsg">The message type being stored! 📝</typeparam>
-/// <remarks>
-/// CopilotNotes: Provides complete context about the retry attempt including attempt count,
-/// original input, what was tried, and the current KV store state! (◕‿◕)♡
-/// </remarks>
+/// <summary>Describes a failed attempt to update a key.</summary>
 public sealed record KvRetryContext<TIn, TMsg>
 {
-    /// <summary>
-    /// The original input element that started this update! 🎯
-    /// </summary>
+    /// <summary>The stream element that started the update.</summary>
     public required TIn OriginalInput { get; init; }
-    
-    /// <summary>
-    /// The key being updated! 🔑
-    /// </summary>
+
+    /// <summary>The key.</summary>
     public required string Key { get; init; }
-    
-    /// <summary>
-    /// Current retry attempt number (0-based)! 🔢
-    /// </summary>
+
+    /// <summary>The number of retries before this attempt. 0 for the first attempt.</summary>
     public required int AttemptNumber { get; init; }
-    
-    /// <summary>
-    /// The value that was just attempted! 📝
-    /// </summary>
+
+    /// <summary>The value that was not stored.</summary>
     public required TMsg AttemptedValue { get; init; }
-    
-    /// <summary>
-    /// The revision that was expected! ✨
-    /// </summary>
+
+    /// <summary>The revision that the attempt expected.</summary>
     public required ulong ExpectedRevision { get; init; }
-    
-    /// <summary>
-    /// The result of the attempt (failed if we're here)! ❌
-    /// </summary>
+
+    /// <summary>The result of the attempt, with the error.</summary>
     public required NatsResult<ulong> AttemptResult { get; init; }
-    
-    /// <summary>
-    /// The KV store reference for reading current state! 📦
-    /// Users can call GetEntryAsync to see what's actually there! uwu~
-    /// </summary>
+
+    /// <summary>The bucket, to read the current value and revision from.</summary>
     public required INatsKVStore Store { get; init; }
 }
 
-/// <summary>
-/// Super kawaii DSL for NATS KeyValue Store operations with Akka.Streams~! 🗝️✨
-/// Watch for changes to keys and stream them into your pipelines! So cool~! uwu
-/// </summary>
-/// <remarks>
-/// CopilotNotes: This provides Source factories for watching NATS KV store keys.
-/// The watch on the server is dropped when the stream stops.
-/// Supports both single key and multi-key watching! (◕‿◕)♡
-/// </remarks>
+/// <summary>Sources and flows for the NATS key-value store.</summary>
+/// <remarks>Buckets must exist already.</remarks>
 public static class NatsKVDsl
 {
-    /// <summary>
-    /// Creates a Source that watches a single key in a NATS KeyValue store~! 🗝️✨
-    /// Emits a new entry whenever the key changes! So reactive~! uwu
-    /// </summary>
-    /// <typeparam name="T">The type to deserialize key values into! 🌸</typeparam>
-    /// <param name="connection">The NATS connection to use (must be connected!) ✨</param>
-    /// <param name="storeName">The name of the KeyValue store to watch! 📦</param>
-    /// <param name="key">The key to watch for changes! 🔑</param>
-    /// <param name="serializer">Optional serializer for custom types~! uwu</param>
-    /// <param name="watchOpts">Optional watch options for history and stuff~! 🎀</param>
-    /// <param name="jsOpts">Optional JetStream options! 🌸</param>
-    /// <param name="kvOpts">Optional KeyValue store options! ✨</param>
-    /// <param name="unreadable">What to do with an entry whose value cannot be deserialized.</param>
-    /// <param name="cancellationToken">Optional cancellation token to stop watching! (◕‿◕)♡</param>
-    /// <returns>A Source that emits KV entries when the key changes! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
-    /// <example>
-    /// var source = DSL.WatchKey&lt;UserSettings&gt;(connection, "user-settings", "user:123");
-    /// source.RunForeach(entry => Console.WriteLine($"Settings updated: {entry.Value}"), materializer);
-    /// </example>
+    /// <summary>Creates a source that emits the changes of one key.</summary>
     /// <remarks>
-    /// The watch on the server is dropped when the stream stops.
-    /// The watch is created, entries are pulled from the async enumerable, and cleanup happens automatically! ✨
+    /// Emits the current value first, then every change. Deleting a key emits an entry too: check
+    /// <c>entry.Operation</c>.
     /// </remarks>
+    /// <param name="connection">The NATS connection.</param>
+    /// <param name="storeName">The name of the bucket. It must exist.</param>
+    /// <param name="key">The key to watch.</param>
+    /// <param name="serializer">The serializer of the values. Defaults to the one of the connection.</param>
+    /// <param name="watchOpts">
+    /// Watch options, such as whether to include the history or to leave out deleted keys.
+    /// </param>
+    /// <param name="jsOpts">JetStream options, such as the domain. Defaults to the settings of the connection.</param>
+    /// <param name="kvOpts">Key-value options.</param>
+    /// <param name="unreadable">What to do with an entry whose value cannot be deserialized.</param>
+    /// <param name="cancellationToken">Completes the stream when cancelled.</param>
     public static Source<NatsKVEntry<T>, NotUsed> WatchKey<T>(
         INatsConnection connection,
         string storeName,
@@ -137,30 +87,22 @@ public static class NatsKVDsl
             .HandleUnreadable(unreadable, entry => entry.Error);
     }
 
-    /// <summary>
-    /// Creates a Source that watches multiple keys in a NATS KeyValue store~! 🗝️✨
-    /// Emits entries whenever any of the watched keys change! Super versatile~! ヾ(≧▽≦*)o
-    /// </summary>
-    /// <typeparam name="T">The type to deserialize key values into! 🌸</typeparam>
-    /// <param name="connection">The NATS connection to use (must be connected!) ✨</param>
-    /// <param name="storeName">The name of the KeyValue store to watch! 📦</param>
-    /// <param name="keys">The list of keys to watch for changes! 🔑🔑🔑</param>
-    /// <param name="serializer">Optional serializer for custom types~! uwu</param>
-    /// <param name="watchOpts">Optional watch options for history and stuff~! 🎀</param>
-    /// <param name="jsOpts">Optional JetStream options! 🌸</param>
-    /// <param name="kvOpts">Optional KeyValue store options! ✨</param>
-    /// <param name="unreadable">What to do with an entry whose value cannot be deserialized.</param>
-    /// <param name="cancellationToken">Optional cancellation token to stop watching! (◕‿◕)♡</param>
-    /// <returns>A Source that emits KV entries when any watched key changes! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
-    /// <example>
-    /// var keys = new[] { "config:db", "config:cache", "config:api" };
-    /// var source = DSL.WatchKeys&lt;ConfigValue&gt;(connection, "app-config", keys);
-    /// source.RunForeach(entry => Console.WriteLine($"{entry.Key} changed!"), materializer);
-    /// </example>
+    /// <summary>Creates a source that emits the changes of several keys.</summary>
     /// <remarks>
-    /// CopilotNotes: Watches multiple keys and emits all changes from any of them.
-    /// Perfect for watching configuration groups or related keys! (◕‿◕)♡
+    /// Emits the current value first, then every change. Deleting a key emits an entry too: check
+    /// <c>entry.Operation</c>.
     /// </remarks>
+    /// <param name="connection">The NATS connection.</param>
+    /// <param name="storeName">The name of the bucket. It must exist.</param>
+    /// <param name="keys">The keys to watch. They can contain wildcards.</param>
+    /// <param name="serializer">The serializer of the values. Defaults to the one of the connection.</param>
+    /// <param name="watchOpts">
+    /// Watch options, such as whether to include the history or to leave out deleted keys.
+    /// </param>
+    /// <param name="jsOpts">JetStream options, such as the domain. Defaults to the settings of the connection.</param>
+    /// <param name="kvOpts">Key-value options.</param>
+    /// <param name="unreadable">What to do with an entry whose value cannot be deserialized.</param>
+    /// <param name="cancellationToken">Completes the stream when cancelled.</param>
     public static Source<NatsKVEntry<T>, NotUsed> WatchKeys<T>(
         INatsConnection connection,
         string storeName,
@@ -183,32 +125,22 @@ public static class NatsKVDsl
             .HandleUnreadable(unreadable, entry => entry.Error);
     }
 
-    /// <summary>
-    /// Creates a Source that watches all keys matching a wildcard pattern in a NATS KeyValue store~! 🗝️✨
-    /// Uses NATS subject wildcards (* and >) to match multiple keys! Maximum flexibility~! uwu
-    /// </summary>
-    /// <typeparam name="T">The type to deserialize key values into! 🌸</typeparam>
-    /// <param name="connection">The NATS connection to use (must be connected!) ✨</param>
-    /// <param name="storeName">The name of the KeyValue store to watch! 📦</param>
-    /// <param name="keyPattern">The wildcard pattern to match keys (e.g., "users.*", "config.>") 🌟</param>
-    /// <param name="serializer">Optional serializer for custom types~! uwu</param>
-    /// <param name="watchOpts">Optional watch options for history and stuff~! 🎀</param>
-    /// <param name="jsOpts">Optional JetStream options! 🌸</param>
-    /// <param name="kvOpts">Optional KeyValue store options! ✨</param>
-    /// <param name="unreadable">What to do with an entry whose value cannot be deserialized.</param>
-    /// <param name="cancellationToken">Optional cancellation token to stop watching! (◕‿◕)♡</param>
-    /// <returns>A Source that emits KV entries for all matching keys! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
-    /// <example>
-    /// // Watch all user settings
-    /// var source = DSL.WatchPattern&lt;Settings&gt;(connection, "settings", "users.*");
-    /// 
-    /// // Watch all config under a namespace
-    /// var source2 = DSL.WatchPattern&lt;Config&gt;(connection, "config", "app.prod.>");
-    /// </example>
+    /// <summary>Creates a source that emits the changes of all keys that match a pattern.</summary>
     /// <remarks>
-    /// CopilotNotes: Perfect for watching entire namespaces or categories of keys!
-    /// Uses NATS wildcards: * matches one token, > matches one or more tokens. (◕‿◕)♡
+    /// Emits the current value first, then every change. Deleting a key emits an entry too: check
+    /// <c>entry.Operation</c>.
     /// </remarks>
+    /// <param name="connection">The NATS connection.</param>
+    /// <param name="storeName">The name of the bucket. It must exist.</param>
+    /// <param name="keyPattern">The pattern: <c>*</c> stands for one token, <c>&gt;</c> for all that follow.</param>
+    /// <param name="serializer">The serializer of the values. Defaults to the one of the connection.</param>
+    /// <param name="watchOpts">
+    /// Watch options, such as whether to include the history or to leave out deleted keys.
+    /// </param>
+    /// <param name="jsOpts">JetStream options, such as the domain. Defaults to the settings of the connection.</param>
+    /// <param name="kvOpts">Key-value options.</param>
+    /// <param name="unreadable">What to do with an entry whose value cannot be deserialized.</param>
+    /// <param name="cancellationToken">Completes the stream when cancelled.</param>
     public static Source<NatsKVEntry<T>, NotUsed> WatchPattern<T>(
         INatsConnection connection,
         string storeName,
@@ -220,31 +152,21 @@ public static class NatsKVDsl
         UnreadablePayload unreadable = UnreadablePayload.Fail,
         CancellationToken cancellationToken = default)
     {
-        // Use the single-key watch with the pattern!
-        // NATS KV WatchAsync supports wildcards in the key parameter~! ✨
+        // Use the single-key watch with the pattern.
+        // NATS KV WatchAsync supports wildcards in the key parameter.
         return WatchKey(connection, storeName, keyPattern, serializer, watchOpts, jsOpts, kvOpts, unreadable, cancellationToken);
     }
 
-    /// <summary>
-    /// Creates a Flow that performs a KV Put operation for each input element, then emits a mapped output value.
-    /// Only emits after the Put succeeds. Uses a fixed key name. 📝✨
-    /// </summary>
-    /// <typeparam name="TIn">Input element type</typeparam>
-    /// <typeparam name="TMsg">Serialized value type to store in KV</typeparam>
-    /// <typeparam name="TOut">Output element type</typeparam>
-    /// <param name="connection">Connected NATS connection</param>
-    /// <param name="storeName">KV store name</param>
-    /// <param name="key">Key to write to</param>
-    /// <param name="mapMsg">Maps input to value to store</param>
-    /// <param name="mapOutput">Maps (input, revision) to output. revision is Option&lt;ulong&gt; from PutAsync.</param>
-    /// <param name="serializer">Optional serializer for stored value</param>
-    /// <param name="jsOpts">Optional JetStream options</param>
-    /// <param name="kvOpts">Optional KV options</param>
-    /// <param name="cancellationToken">Optional cancellation token</param>
-    /// <remarks>
-    /// CopilotNotes: Now uses FlowWithResourceAsync for proper lifecycle management! The KV store
-    /// is created once on stream start, reused for all elements, and no explicit cleanup needed! uwu~
-    /// </remarks>
+    /// <summary>Creates a flow that stores a value for every element under one key.</summary>
+    /// <param name="connection">The NATS connection.</param>
+    /// <param name="storeName">The name of the bucket. It must exist.</param>
+    /// <param name="key">The key to write.</param>
+    /// <param name="mapMsg">Returns the value to store for an element.</param>
+    /// <param name="mapOutput">Returns what the flow emits for an element and its new revision.</param>
+    /// <param name="serializer">The serializer of the values. Defaults to the one of the connection.</param>
+    /// <param name="jsOpts">JetStream options, such as the domain. Defaults to the settings of the connection.</param>
+    /// <param name="kvOpts">Key-value options.</param>
+    /// <param name="cancellationToken">Fails the stream when cancelled.</param>
     public static Flow<TIn, TOut, NotUsed> KvPut<TIn, TMsg, TOut>(
         INatsConnection connection,
         string storeName,
@@ -257,7 +179,7 @@ public static class NatsKVDsl
         CancellationToken cancellationToken = default)
     {
         return FlowWithResourceAsyncDsl.FlowWithResourceAsync<TIn, TOut, INatsKVStore>(
-            // Create: Initialize the KV store once when the stream starts! (◕‿◕)✨
+            // Create: Initialize the KV store once when the stream starts.
             create: async () =>
             {
                 var js = jsOpts == null ? new NatsJSOpts(connection.Opts) : jsOpts;
@@ -265,25 +187,27 @@ public static class NatsKVDsl
                 var kvContext = kvOpts == null ? new NatsKVContext(jsContext) : new NatsKVContext(jsContext, kvOpts);
                 return await kvContext.GetStoreAsync(storeName, cancellationToken);
             },
-            // Process: Use the store to perform Put for each element! uwu~
+            // Process: Use the store to perform Put for each element.
             process: async (store, input) =>
             {
                 var value = mapMsg(input);
                 var revision = await store.PutAsync(key, value, serializer, cancellationToken: cancellationToken);
                 return mapOutput(input, revision);
             },
-            // Close: No explicit cleanup needed for INatsKVStore in NATS.Net! 🧹
+            // Close: No explicit cleanup needed for INatsKVStore in NATS.Net.
             close: _ => Task.CompletedTask);
     }
 
-    /// <summary>
-    /// Creates a Flow that performs a KV Put operation with a dynamic key selector per element, then emits a mapped output value.
-    /// Only emits after the Put succeeds. 📝✨
-    /// </summary>
-    /// <remarks>
-    /// CopilotNotes: Now uses FlowWithResourceAsync for proper lifecycle management! The KV store
-    /// is created once on stream start and reused for all elements. Perfect for dynamic key patterns! uwu~
-    /// </remarks>
+    /// <summary>Creates a flow that stores a value for every element under a key of its own.</summary>
+    /// <param name="connection">The NATS connection.</param>
+    /// <param name="storeName">The name of the bucket. It must exist.</param>
+    /// <param name="keySelector">Returns the key for an element.</param>
+    /// <param name="mapMsg">Returns the value to store for an element.</param>
+    /// <param name="mapOutput">Returns what the flow emits for an element and its new revision.</param>
+    /// <param name="serializer">The serializer of the values. Defaults to the one of the connection.</param>
+    /// <param name="jsOpts">JetStream options, such as the domain. Defaults to the settings of the connection.</param>
+    /// <param name="kvOpts">Key-value options.</param>
+    /// <param name="cancellationToken">Fails the stream when cancelled.</param>
     public static Flow<TIn, TOut, NotUsed> KvPutDynamic<TIn, TMsg, TOut>(
         INatsConnection connection,
         string storeName,
@@ -296,7 +220,7 @@ public static class NatsKVDsl
         CancellationToken cancellationToken = default)
     {
         return FlowWithResourceAsyncDsl.FlowWithResourceAsync<TIn, TOut, INatsKVStore>(
-            // Create: Initialize the KV store once when the stream starts! (◕‿◕)✨
+            // Create: Initialize the KV store once when the stream starts.
             create: async () =>
             {
                 var js = jsOpts == null ? new NatsJSOpts(connection.Opts) : jsOpts;
@@ -304,7 +228,7 @@ public static class NatsKVDsl
                 var kvContext = kvOpts == null ? new NatsKVContext(jsContext) : new NatsKVContext(jsContext, kvOpts);
                 return await kvContext.GetStoreAsync(storeName, cancellationToken);
             },
-            // Process: Use the store to perform Put with dynamic key for each element! uwu~
+            // Process: Use the store to perform Put with dynamic key for each element.
             process: async (store, input) =>
             {
                 var key = keySelector(input);
@@ -312,18 +236,29 @@ public static class NatsKVDsl
                 var revision = await store.PutAsync(key, value, serializer, cancellationToken: cancellationToken);
                 return mapOutput(input, revision);
             },
-            // Close: No explicit cleanup needed for INatsKVStore in NATS.Net! 🧹
+            // Close: No explicit cleanup needed for INatsKVStore in NATS.Net.
             close: _ => Task.CompletedTask);
     }
 
-    /// <summary>
-    /// Creates a Flow that performs a KV TryUpdate operation for each input element against a fixed key, then emits a mapped output value.
-    /// Only emits after the TryUpdate completes (success or failure depending on revision match). 🎯✨
-    /// </summary>
+    /// <summary>Creates a flow that updates one key for every element, if its revision matches.</summary>
     /// <remarks>
-    /// CopilotNotes: Now uses FlowWithResourceAsync for proper lifecycle management! The KV store
-    /// is created once on stream start, reused for all elements, and no explicit cleanup needed! uwu~
+    /// Updates a key only if it still has the expected revision, so that concurrent changes are not overwritten.
     /// </remarks>
+    /// <param name="connection">The NATS connection.</param>
+    /// <param name="storeName">The name of the bucket. It must exist.</param>
+    /// <param name="key">The key to write.</param>
+    /// <param name="mapMsg">Returns the value to store for an element.</param>
+    /// <param name="revisionSelector">
+    /// Returns the revision that the key must still have. Use 0 for a key that must not exist.
+    /// </param>
+    /// <param name="mapOutput">
+    /// Returns what the flow emits for an element and the result of the update. A failed update does not fail the
+    /// stream.
+    /// </param>
+    /// <param name="serializer">The serializer of the values. Defaults to the one of the connection.</param>
+    /// <param name="jsOpts">JetStream options, such as the domain. Defaults to the settings of the connection.</param>
+    /// <param name="kvOpts">Key-value options.</param>
+    /// <param name="cancellationToken">Fails the stream when cancelled.</param>
     public static Flow<TIn, TOut, NotUsed> KvTryUpdate<TIn, TMsg, TOut>(
         INatsConnection connection,
         string storeName,
@@ -337,7 +272,7 @@ public static class NatsKVDsl
         CancellationToken cancellationToken = default)
     {
         return FlowWithResourceAsyncDsl.FlowWithResourceAsync<TIn, TOut, INatsKVStore>(
-            // Create: Initialize the KV store once when the stream starts! (◕‿◕)✨
+            // Create: Initialize the KV store once when the stream starts.
             create: async () =>
             {
                 var js = jsOpts == null ? new NatsJSOpts(connection.Opts) : jsOpts;
@@ -345,27 +280,38 @@ public static class NatsKVDsl
                 var kvContext = kvOpts == null ? new NatsKVContext(jsContext) : new NatsKVContext(jsContext, kvOpts);
                 return await kvContext.GetStoreAsync(storeName, cancellationToken);
             },
-            // Process: Use the store to perform TryUpdate for each element! uwu~
+            // Process: Use the store to perform TryUpdate for each element.
             process: async (store, input) =>
             {
                 var value = mapMsg(input);
                 var expectedRevision = revisionSelector(input);
                 var result = await store.TryUpdateAsync(key, value, expectedRevision, serializer, cancellationToken: cancellationToken);
-                // CopilotNotes: TryUpdateAsync returns NatsResult<ulong> (new revision on success)! ✨
+                // TryUpdateAsync returns NatsResult<ulong> (new revision on success).
                 return mapOutput(input, result);
             },
-            // Close: No explicit cleanup needed for INatsKVStore in NATS.Net! 🧹
+            // Close: No explicit cleanup needed for INatsKVStore in NATS.Net.
             close: _ => Task.CompletedTask);
     }
 
-    /// <summary>
-    /// Creates a Flow that performs a KV TryUpdate operation with a dynamic key selector per element, then emits a mapped output value.
-    /// Only emits after the TryUpdate completes (success or failure depending on revision match). 🎯✨
-    /// </summary>
+    /// <summary>Creates a flow that updates a key of its own for every element, if its revision matches.</summary>
     /// <remarks>
-    /// CopilotNotes: Now uses FlowWithResourceAsync for proper lifecycle management! The KV store
-    /// is created once on stream start and reused for all elements. Perfect for dynamic key patterns! uwu~
+    /// Updates a key only if it still has the expected revision, so that concurrent changes are not overwritten.
     /// </remarks>
+    /// <param name="connection">The NATS connection.</param>
+    /// <param name="storeName">The name of the bucket. It must exist.</param>
+    /// <param name="keySelector">Returns the key for an element.</param>
+    /// <param name="mapMsg">Returns the value to store for an element.</param>
+    /// <param name="revisionSelector">
+    /// Returns the revision that the key must still have. Use 0 for a key that must not exist.
+    /// </param>
+    /// <param name="mapOutput">
+    /// Returns what the flow emits for an element and its new revision, which is empty if the update failed. A
+    /// failed update does not fail the stream.
+    /// </param>
+    /// <param name="serializer">The serializer of the values. Defaults to the one of the connection.</param>
+    /// <param name="jsOpts">JetStream options, such as the domain. Defaults to the settings of the connection.</param>
+    /// <param name="kvOpts">Key-value options.</param>
+    /// <param name="cancellationToken">Fails the stream when cancelled.</param>
     public static Flow<TIn, TOut, NotUsed> KvTryUpdateDynamic<TIn, TMsg, TOut>(
         INatsConnection connection,
         string storeName,
@@ -379,7 +325,7 @@ public static class NatsKVDsl
         CancellationToken cancellationToken = default)
     {
         return FlowWithResourceAsyncDsl.FlowWithResourceAsync<TIn, TOut, INatsKVStore>(
-            // Create: Initialize the KV store once when the stream starts! (◕‿◕)✨
+            // Create: Initialize the KV store once when the stream starts.
             create: async () =>
             {
                 var js = jsOpts == null ? new NatsJSOpts(connection.Opts) : jsOpts;
@@ -387,68 +333,45 @@ public static class NatsKVDsl
                 var kvContext = kvOpts == null ? new NatsKVContext(jsContext) : new NatsKVContext(jsContext, kvOpts);
                 return await kvContext.GetStoreAsync(storeName, cancellationToken);
             },
-            // Process: Use the store to perform TryUpdate with dynamic key for each element! uwu~
+            // Process: Use the store to perform TryUpdate with dynamic key for each element.
             process: async (store, input) =>
             {
                 var key = keySelector(input);
                 var value = mapMsg(input);
                 var expectedRevision = revisionSelector(input);
                 var result = await store.TryUpdateAsync(key, value, expectedRevision, serializer, cancellationToken: cancellationToken);
-                // CopilotNotes: Converting NatsResult to Option for backward compatibility! ✨
+                // Converting NatsResult to Option for backward compatibility.
                 return mapOutput(input, result.Success ? result.Value : Option<ulong>.None);
             },
-            // Close: No explicit cleanup needed for INatsKVStore in NATS.Net! 🧹
+            // Close: No explicit cleanup needed for INatsKVStore in NATS.Net.
             close: _ => Task.CompletedTask);
     }
 
     /// <summary>
-    /// Creates a Flow that performs a KV TryUpdate with automatic retries and custom retry logic~! 🔄✨
-    /// On update failure, calls your async decision function to decide whether to retry with new params or give up! Super flexible~! uwu
+    /// Creates a flow that updates one key for every element, and tries again if its revision does not match.
     /// </summary>
-    /// <typeparam name="TIn">Input element type! 🌸</typeparam>
-    /// <typeparam name="TMsg">Serialized value type to store in KV! 📝</typeparam>
-    /// <typeparam name="TOut">Output element type! ✨</typeparam>
-    /// <param name="connection">Connected NATS connection! 🚀</param>
-    /// <param name="storeName">KV store name! 📦</param>
-    /// <param name="key">Key to update! 🔑</param>
-    /// <param name="mapMsg">Maps input to initial value to store! 📝</param>
-    /// <param name="revisionSelector">Selects the initial expected revision! 🔢</param>
-    /// <param name="onRetryDecision">Async function that decides whether to retry after a failure! Gets full context! 💫</param>
-    /// <param name="mapOutput">Maps (input, final result) to output! ✨</param>
-    /// <param name="maxRetries">Maximum number of retry attempts (default 3)! 🎯</param>
-    /// <param name="serializer">Optional serializer for stored value! uwu</param>
-    /// <param name="jsOpts">Optional JetStream options! 🌸</param>
-    /// <param name="kvOpts">Optional KV options! 💖</param>
-    /// <param name="cancellationToken">Optional cancellation token! (◕‿◕)♡</param>
-    /// <returns>A Flow that attempts updates with smart retry logic! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
-    /// <example>
-    /// // Read-modify-write pattern with retries!
-    /// var flow = NatsKVDsl.KvTryUpdateWithRetry&lt;MyInput, Counter, MyOutput&gt;(
-    ///     connection,
-    ///     "counters",
-    ///     "my-counter",
-    ///     input => new Counter { Value = input.Increment },
-    ///     input => input.ExpectedRev,
-    ///     onRetryDecision: async ctx =>
-    ///     {
-    ///         // Read the current value from the store!
-    ///         var current = await ctx.Store.GetEntryAsync&lt;Counter&gt;("my-counter");
-    ///         if (current.Value == null)
-    ///             return new KvRetryDecision&lt;Counter&gt;.Stop(ctx.AttemptResult);
-    ///         
-    ///         // Retry with the current revision + our increment!
-    ///         var newValue = new Counter { Value = current.Value.Value + ctx.OriginalInput.Increment };
-    ///         return new KvRetryDecision&lt;Counter&gt;.Retry(newValue, current.Revision);
-    ///     },
-    ///     mapOutput: (input, result) => new MyOutput { Success = result.Success },
-    ///     maxRetries: 5
-    /// );
-    /// </example>
     /// <remarks>
-    /// CopilotNotes: This is PERFECT for optimistic locking patterns! The retry function gets the KV store
-    /// reference so it can read the current state and decide whether/how to retry. Max flexibility! (◕‿◕)♡
-    /// Common pattern: read current value, merge with your changes, retry with new revision. So reactive~! ✨
+    /// Updates a key only if it still has the expected revision, so that concurrent changes are not overwritten.
     /// </remarks>
+    /// <param name="connection">The NATS connection.</param>
+    /// <param name="storeName">The name of the bucket. It must exist.</param>
+    /// <param name="key">The key to write.</param>
+    /// <param name="mapMsg">Returns the value to store for an element.</param>
+    /// <param name="revisionSelector">
+    /// Returns the revision that the key must still have. Use 0 for a key that must not exist.
+    /// </param>
+    /// <param name="onRetryDecision">
+    /// Decides after each failed attempt whether to try again, and with which value and revision.
+    /// </param>
+    /// <param name="mapOutput">
+    /// Returns what the flow emits for an element and the result of the update. A failed update does not fail the
+    /// stream.
+    /// </param>
+    /// <param name="maxRetries">How often to try again after the first attempt.</param>
+    /// <param name="serializer">The serializer of the values. Defaults to the one of the connection.</param>
+    /// <param name="jsOpts">JetStream options, such as the domain. Defaults to the settings of the connection.</param>
+    /// <param name="kvOpts">Key-value options.</param>
+    /// <param name="cancellationToken">Fails the stream when cancelled.</param>
     public static Flow<TIn, TOut, NotUsed> KvTryUpdateWithRetry<TIn, TMsg, TOut>(
         INatsConnection connection,
         string storeName,
@@ -464,7 +387,7 @@ public static class NatsKVDsl
         CancellationToken cancellationToken = default)
     {
         return FlowWithResourceAsyncDsl.FlowWithResourceAsync<TIn, TOut, INatsKVStore>(
-            // Create: Initialize the KV store once when the stream starts! (◕‿◕)✨
+            // Create: Initialize the KV store once when the stream starts.
             create: async () =>
             {
                 var js = jsOpts == null ? new NatsJSOpts(connection.Opts) : jsOpts;
@@ -472,32 +395,32 @@ public static class NatsKVDsl
                 var kvContext = kvOpts == null ? new NatsKVContext(jsContext) : new NatsKVContext(jsContext, kvOpts);
                 return await kvContext.GetStoreAsync(storeName, cancellationToken);
             },
-            // Process: Try update with retry loop! uwu~
+            // Process: Try update with retry loop.
             process: async (store, input) =>
             {
                 var currentValue = mapMsg(input);
                 var currentRevision = revisionSelector(input);
                 var attemptNumber = 0;
-                
+
                 while (true)
                 {
-                    // Try the update! 🎯
+                    // Try the update.
                     var result = await store.TryUpdateAsync(key, currentValue, currentRevision, serializer, cancellationToken: cancellationToken);
-                    
-                    // Success! Emit the result! ✨
+
+                    // Success. Emit the result.
                     if (result.Success)
                     {
                         return mapOutput(input, result);
                     }
-                    
-                    // Failed! Check if we should retry! 🔄
+
+                    // Failed. Check if we should retry.
                     if (attemptNumber >= maxRetries)
                     {
-                        // Max retries reached, give up! 🛑
+                        // Max retries reached, give up.
                         return mapOutput(input, result);
                     }
-                    
-                    // Ask the user what to do! 💭
+
+                    // Ask the user what to do.
                     var context = new KvRetryContext<TIn, TMsg>
                     {
                         OriginalInput = input,
@@ -508,81 +431,58 @@ public static class NatsKVDsl
                         AttemptResult = result,
                         Store = store
                     };
-                    
+
                     var decision = await onRetryDecision(context);
-                    
+
                     switch (decision)
                     {
                         case KvRetryDecision<TMsg>.Stop stop:
-                            // User says stop! Emit their final result! 🛑
+                            // User says stop. Emit their final result.
                             return mapOutput(input, stop.FinalResult);
-                        
+
                         case KvRetryDecision<TMsg>.Retry retry:
-                            // User says retry! Update params and loop! 🔄✨
+                            // User says retry. Update params and loop.
                             currentValue = retry.NewValue;
                             currentRevision = retry.NewRevision;
                             attemptNumber++;
                             break;
-                        
+
                         default:
-                            // Shouldn't happen but be safe! uwu
+                            // Shouldn't happen but be safe.
                             return mapOutput(input, result);
                     }
                 }
             },
-            // Close: No explicit cleanup needed for INatsKVStore in NATS.Net! 🧹
+            // Close: No explicit cleanup needed for INatsKVStore in NATS.Net.
             close: _ => Task.CompletedTask);
     }
 
     /// <summary>
-    /// Creates a Flow that performs a KV TryUpdate with automatic retries and custom retry logic, with dynamic key selection~! 🔄✨
-    /// On update failure, calls your async decision function to decide whether to retry with new params or give up! Maximum flexibility~! uwu
+    /// Creates a flow that updates a key of its own for every element, and tries again if its revision does not
+    /// match.
     /// </summary>
-    /// <typeparam name="TIn">Input element type! 🌸</typeparam>
-    /// <typeparam name="TMsg">Serialized value type to store in KV! 📝</typeparam>
-    /// <typeparam name="TOut">Output element type! ✨</typeparam>
-    /// <param name="connection">Connected NATS connection! 🚀</param>
-    /// <param name="storeName">KV store name! 📦</param>
-    /// <param name="keySelector">Selects the key to update for each input! 🔑</param>
-    /// <param name="mapMsg">Maps input to initial value to store! 📝</param>
-    /// <param name="revisionSelector">Selects the initial expected revision! 🔢</param>
-    /// <param name="onRetryDecision">Async function that decides whether to retry after a failure! Gets full context! 💫</param>
-    /// <param name="mapOutput">Maps (input, final result) to output! ✨</param>
-    /// <param name="maxRetries">Maximum number of retry attempts (default 3)! 🎯</param>
-    /// <param name="serializer">Optional serializer for stored value! uwu</param>
-    /// <param name="jsOpts">Optional JetStream options! 🌸</param>
-    /// <param name="kvOpts">Optional KV options! 💖</param>
-    /// <param name="cancellationToken">Optional cancellation token! (◕‿◕)♡</param>
-    /// <returns>A Flow that attempts updates with smart retry logic! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
-    /// <example>
-    /// // Dynamic key with retry logic!
-    /// var flow = NatsKVDsl.KvTryUpdateWithRetryDynamic&lt;Transaction, Account, Result&gt;(
-    ///     connection,
-    ///     "accounts",
-    ///     tx => $"account:{tx.AccountId}",
-    ///     tx => new Account { Balance = tx.NewBalance },
-    ///     tx => tx.ExpectedRevision,
-    ///     onRetryDecision: async ctx =>
-    ///     {
-    ///         // Re-read the account and recompute!
-    ///         var current = await ctx.Store.GetEntryAsync&lt;Account&gt;(ctx.Key);
-    ///         if (current.Value == null)
-    ///             return new KvRetryDecision&lt;Account&gt;.Stop(ctx.AttemptResult);
-    ///         
-    ///         // Apply transaction to current balance!
-    ///         var newAccount = new Account 
-    ///         { 
-    ///             Balance = current.Value.Balance + ctx.OriginalInput.Amount 
-    ///         };
-    ///         return new KvRetryDecision&lt;Account&gt;.Retry(newAccount, current.Revision);
-    ///     },
-    ///     mapOutput: (tx, result) => new Result { TransactionId = tx.Id, Success = result.Success }
-    /// );
-    /// </example>
     /// <remarks>
-    /// CopilotNotes: Dynamic version lets you route to different keys per input! Perfect for
-    /// multi-tenant scenarios where each input targets a different entity. So versatile~! (◕‿◕)♡
+    /// Updates a key only if it still has the expected revision, so that concurrent changes are not overwritten.
     /// </remarks>
+    /// <param name="connection">The NATS connection.</param>
+    /// <param name="storeName">The name of the bucket. It must exist.</param>
+    /// <param name="keySelector">Returns the key for an element.</param>
+    /// <param name="mapMsg">Returns the value to store for an element.</param>
+    /// <param name="revisionSelector">
+    /// Returns the revision that the key must still have. Use 0 for a key that must not exist.
+    /// </param>
+    /// <param name="onRetryDecision">
+    /// Decides after each failed attempt whether to try again, and with which value and revision.
+    /// </param>
+    /// <param name="mapOutput">
+    /// Returns what the flow emits for an element and the result of the update. A failed update does not fail the
+    /// stream.
+    /// </param>
+    /// <param name="maxRetries">How often to try again after the first attempt.</param>
+    /// <param name="serializer">The serializer of the values. Defaults to the one of the connection.</param>
+    /// <param name="jsOpts">JetStream options, such as the domain. Defaults to the settings of the connection.</param>
+    /// <param name="kvOpts">Key-value options.</param>
+    /// <param name="cancellationToken">Fails the stream when cancelled.</param>
     public static Flow<TIn, TOut, NotUsed> KvTryUpdateWithRetryDynamic<TIn, TMsg, TOut>(
         INatsConnection connection,
         string storeName,
@@ -598,7 +498,7 @@ public static class NatsKVDsl
         CancellationToken cancellationToken = default)
     {
         return FlowWithResourceAsyncDsl.FlowWithResourceAsync<TIn, TOut, INatsKVStore>(
-            // Create: Initialize the KV store once when the stream starts! (◕‿◕)✨
+            // Create: Initialize the KV store once when the stream starts.
             create: async () =>
             {
                 var js = jsOpts == null ? new NatsJSOpts(connection.Opts) : jsOpts;
@@ -606,33 +506,33 @@ public static class NatsKVDsl
                 var kvContext = kvOpts == null ? new NatsKVContext(jsContext) : new NatsKVContext(jsContext, kvOpts);
                 return await kvContext.GetStoreAsync(storeName, cancellationToken);
             },
-            // Process: Try update with retry loop and dynamic key! uwu~
+            // Process: Try update with retry loop and dynamic key.
             process: async (store, input) =>
             {
                 var key = keySelector(input);
                 var currentValue = mapMsg(input);
                 var currentRevision = revisionSelector(input);
                 var attemptNumber = 0;
-                
+
                 while (true)
                 {
-                    // Try the update! 🎯
+                    // Try the update.
                     var result = await store.TryUpdateAsync(key, currentValue, currentRevision, serializer, cancellationToken: cancellationToken);
-                    
-                    // Success! Emit the result! ✨
+
+                    // Success. Emit the result.
                     if (result.Success)
                     {
                         return mapOutput(input, result);
                     }
-                    
-                    // Failed! Check if we should retry! 🔄
+
+                    // Failed. Check if we should retry.
                     if (attemptNumber >= maxRetries)
                     {
-                        // Max retries reached, give up! 🛑
+                        // Max retries reached, give up.
                         return mapOutput(input, result);
                     }
-                    
-                    // Ask the user what to do! 💭
+
+                    // Ask the user what to do.
                     var context = new KvRetryContext<TIn, TMsg>
                     {
                         OriginalInput = input,
@@ -643,29 +543,29 @@ public static class NatsKVDsl
                         AttemptResult = result,
                         Store = store
                     };
-                    
+
                     var decision = await onRetryDecision(context);
-                    
+
                     switch (decision)
                     {
                         case KvRetryDecision<TMsg>.Stop stop:
-                            // User says stop! Emit their final result! 🛑
+                            // User says stop. Emit their final result.
                             return mapOutput(input, stop.FinalResult);
-                        
+
                         case KvRetryDecision<TMsg>.Retry retry:
-                            // User says retry! Update params and loop! 🔄✨
+                            // User says retry. Update params and loop.
                             currentValue = retry.NewValue;
                             currentRevision = retry.NewRevision;
                             attemptNumber++;
                             break;
-                        
+
                         default:
-                            // Shouldn't happen but be safe! uwu
+                            // Shouldn't happen but be safe.
                             return mapOutput(input, result);
                     }
                 }
             },
-            // Close: No explicit cleanup needed for INatsKVStore in NATS.Net! 🧹
+            // Close: No explicit cleanup needed for INatsKVStore in NATS.Net.
             close: _ => Task.CompletedTask);
     }
 }

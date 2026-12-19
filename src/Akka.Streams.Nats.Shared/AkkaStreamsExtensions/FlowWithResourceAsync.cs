@@ -8,30 +8,19 @@ using Akka.Util.Internal;
 
 namespace Akka.Streams.Nats.Shared;
 
-/// <summary>
-/// DSL extensions for creating flows and sources with managed async resources ✨
-/// </summary>
-/// <remarks>
-/// CopilotNotes: These extensions provide resource-safe stream operations where resources
-/// are automatically created, managed, and cleaned up during stream lifecycle events.
-/// Perfect for working with connections, file handles, or any IDisposable-like resources! UwU
-/// </remarks>
+/// <summary>Creates flows that own a resource, such as a connection.</summary>
 public class FlowWithResourceAsyncDsl
 {
     /// <summary>
-    /// Creates a Flow that processes elements using a managed async resource! (◕‿◕)✨
+    /// Creates a flow that processes its elements one at a time with a resource that lives as long as the stream.
     /// </summary>
-    /// <typeparam name="TIn">Input element type</typeparam>
-    /// <typeparam name="TOut">Output element type</typeparam>
-    /// <typeparam name="TResource">Resource type that will be created and managed</typeparam>
-    /// <param name="create">Factory function to create the resource asynchronously</param>
-    /// <param name="process">Function to process each input element using the resource</param>
-    /// <param name="close">Function to close/cleanup the resource when done</param>
-    /// <returns>A Flow that processes elements with the managed resource nya~</returns>
     /// <remarks>
-    /// CopilotNotes: The resource is created on PreStart, used for all elements flowing through,
-    /// and properly cleaned up on PostStop. Supervision strategies are respected for error handling! UwU
+    /// When processing fails, the supervision strategy can stop the stream, skip the element, or restart the
+    /// resource.
     /// </remarks>
+    /// <param name="create">Creates the resource when the stream starts.</param>
+    /// <param name="process">Processes an element with the resource.</param>
+    /// <param name="close">Closes the resource when the stream stops.</param>
     public static Flow<TIn, TOut, NotUsed> FlowWithResourceAsync<TIn, TOut, TResource>(
         Func<Task<TResource>> create,
         Func<TResource, TIn, Task<TOut>> process,
@@ -41,17 +30,7 @@ public class FlowWithResourceAsyncDsl
     }
 }
 
-/// <summary>
-/// A Flow stage that manages an async resource lifecycle and uses it to process incoming elements! (ﾉ◕ヮ◕)ﾉ*:･ﾟ✧
-/// </summary>
-/// <typeparam name="TIn">Type of elements flowing in</typeparam>
-/// <typeparam name="TOut">Type of elements flowing out</typeparam>
-/// <typeparam name="TResource">Type of the managed resource</typeparam>
-/// <remarks>
-/// CopilotNotes: This stage creates a resource on PreStart, processes each element with it,
-/// and ensures cleanup on PostStop. Supervision strategies control error handling behavior.
-/// Resource creation/usage errors are handled according to the supervision decider! uwu
-/// </remarks>
+/// <summary>The stage behind <see cref="FlowWithResourceAsyncDsl"/>.</summary>
 [InternalApi]
 public sealed class FlowWithResourceAsyncStage<TIn, TOut, TResource> : GraphStage<FlowShape<TIn, TOut>>
 {
@@ -63,7 +42,7 @@ public sealed class FlowWithResourceAsyncStage<TIn, TOut, TResource> : GraphStag
         private readonly Lazy<Decider> _decider;
         private readonly Lazy<IAsyncCallback<Try<TResource>>> _createdCallback;
         private Option<TResource> _resource = Option<TResource>.None;
-        private int _inFlightProcessing; // Track pending async processing operations! ✨
+        private int _inFlightProcessing; // Track pending async processing operations.
         private bool _upstreamFinished;
 
         public Logic(FlowWithResourceAsyncStage<TIn, TOut, TResource> stage, Attributes inheritedAttributes)
@@ -72,22 +51,22 @@ public sealed class FlowWithResourceAsyncStage<TIn, TOut, TResource> : GraphStag
             _stage = stage;
             _inFlightProcessing = 0;
             _upstreamFinished = false;
-            
-            // Initialize supervision decider lazily ✨
+
+            // Initialize supervision decider lazily
             _decider = new Lazy<Decider>(() =>
             {
                 var strategy = inheritedAttributes.GetAttribute<ActorAttributes.SupervisionStrategy>(null);
                 return strategy != null ? strategy.Decider : Deciders.StoppingDecider;
             });
 
-            // Callback for when resource creation completes (◕‿◕)
+            // Callback for when resource creation completes
             _createdCallback = new Lazy<IAsyncCallback<Try<TResource>>>(() =>
                 GetTypedAsyncCallback<Try<TResource>>(result =>
                 {
                     if (result.IsSuccess)
                     {
                         _resource = result.Success.Value;
-                        // If we have demand and input is available, pull from upstream nya~
+                        // If we have demand and input is available, pull from upstream
                         if (!HasBeenPulled(_stage.In) && IsAvailable(_stage.Out))
                         {
                             Pull(_stage.In);
@@ -99,10 +78,10 @@ public sealed class FlowWithResourceAsyncStage<TIn, TOut, TResource> : GraphStag
                     }
                 }));
 
-            SetHandler(_stage.In, 
+            SetHandler(_stage.In,
                 onPush: () =>
                 {
-                    // Got an element from upstream! (੭ु｡╹▿╹｡)੭ु⁾⁾
+                    // Got an element from upstream.
                     if (_resource.HasValue)
                     {
                         var input = Grab(_stage.In);
@@ -111,32 +90,32 @@ public sealed class FlowWithResourceAsyncStage<TIn, TOut, TResource> : GraphStag
                     else
                     {
                         // Resource not ready yet - this shouldn't happen because we only pull when ready
-                        // But handle it gracefully by failing the stage uwu
+                        // But handle it gracefully by failing the stage
                         FailStage(new InvalidOperationException("Received element before resource was created"));
                     }
                 },
                 onUpstreamFinish: () =>
                 {
-                    // Upstream completed! Mark it and complete only if no pending operations uwu
+                    // Upstream completed. Mark it and complete only if no pending operations
                     _upstreamFinished = true;
-                    
-                    // Only complete if all async processing has finished! (◕‿◕)♡
+
+                    // Only complete if all async processing has finished.
                     if (_inFlightProcessing == 0)
                     {
                         CompleteStage();
                     }
-                    // Otherwise, the last processing callback will complete us! ✨
+                    // Otherwise, the last processing callback will complete us.
                 },
                 onUpstreamFailure: ex =>
                 {
-                    // Upstream failed! Propagate it (╥﹏╥)
+                    // Upstream failed. Propagate it
                     FailStage(ex);
                 });
 
             SetHandler(_stage.Out,
                 onPull: () =>
                 {
-                    // Downstream wants data! Pull from upstream if resource is ready ✨
+                    // Downstream wants data. Pull from upstream if resource is ready
                     if (_resource.HasValue && !HasBeenPulled(_stage.In))
                     {
                         Pull(_stage.In);
@@ -147,9 +126,6 @@ public sealed class FlowWithResourceAsyncStage<TIn, TOut, TResource> : GraphStag
 
         private IAsyncCallback<Try<TResource>> CreatedCallback => _createdCallback.Value;
 
-        /// <summary>
-        /// Processes an element using the managed resource (｡♥‿♥｡)
-        /// </summary>
         private void ProcessElement(TIn input)
         {
             if (!_resource.HasValue)
@@ -159,24 +135,24 @@ public sealed class FlowWithResourceAsyncStage<TIn, TOut, TResource> : GraphStag
             }
 
             var resource = _resource.Value;
-            
-            // Track that we have processing in flight! ✨
+
+            // Track that we have processing in flight.
             _inFlightProcessing++;
-            
+
             try
             {
-                // Process the element with the resource asynchronously! ✧*｡٩(ˊᗜˋ*)و✧*｡
+                // Process the element with the resource asynchronously.
                 _stage._process(resource, input).OnComplete(GetAsyncCallback<Try<TOut>>(result =>
                 {
-                    // Decrement in-flight counter! (◕‿◕)♡
+                    // Decrement in-flight counter.
                     _inFlightProcessing--;
-                    
+
                     if (result.IsSuccess)
                     {
-                        // Push the processed result downstream! (ﾉ◕ヮ◕)ﾉ*:･ﾟ✧
+                        // Push the processed result downstream.
                         Push(_stage.Out, result.Success.Value);
-                        
-                        // Check if we should complete now! uwu
+
+                        // Check if we should complete now.
                         if (_upstreamFinished && _inFlightProcessing == 0)
                         {
                             CompleteStage();
@@ -184,22 +160,19 @@ public sealed class FlowWithResourceAsyncStage<TIn, TOut, TResource> : GraphStag
                     }
                     else
                     {
-                        // Error during processing! Handle according to supervision strategy (｡•́︿•̀｡)
+                        // Error during processing. Handle according to supervision strategy
                         HandleError(result.Failure.Value);
                     }
                 }));
             }
             catch (Exception ex)
             {
-                // Synchronous error during process invocation - decrement counter! (｡•́︿•̀｡)
+                // Synchronous error during process invocation - decrement counter.
                 _inFlightProcessing--;
                 HandleError(ex);
             }
         }
 
-        /// <summary>
-        /// Handles errors according to supervision strategy (๑•̀ㅂ•́)و✧
-        /// </summary>
         private void HandleError(Exception ex)
         {
             var directive = _decider.Value(ex);
@@ -214,12 +187,12 @@ public sealed class FlowWithResourceAsyncStage<TIn, TOut, TResource> : GraphStag
             switch (directive)
             {
                 case Directive.Stop:
-                    // Stop the stream on error ⊂(◉‿◉)つ
+                    // Stop the stream on error
                     FailStage(ex);
                     break;
 
                 case Directive.Restart:
-                    // Restart the resource! (ง •̀_•́)ง
+                    // Restart the resource.
                     try
                     {
                         RestartResource();
@@ -231,7 +204,7 @@ public sealed class FlowWithResourceAsyncStage<TIn, TOut, TResource> : GraphStag
                     break;
 
                 case Directive.Resume:
-                    // Skip this element and continue! (◕‿◕)
+                    // Skip this element and continue.
                     if (!HasBeenPulled(_stage.In) && IsAvailable(_stage.Out))
                     {
                         Pull(_stage.In);
@@ -243,9 +216,6 @@ public sealed class FlowWithResourceAsyncStage<TIn, TOut, TResource> : GraphStag
             }
         }
 
-        /// <summary>
-        /// Creates the resource asynchronously! ✨
-        /// </summary>
         private void CreateResource()
         {
             _stage._create().OnComplete(GetAsyncCallback<Try<TResource>>(resource =>
@@ -258,7 +228,7 @@ public sealed class FlowWithResourceAsyncStage<TIn, TOut, TResource> : GraphStag
                     }
                     catch (StreamDetachedException)
                     {
-                        // Stream stopped before resource callback - cleanup if needed (｡•́︿•̀｡)
+                        // Stream stopped before resource callback - cleanup if needed
                         if (resource.IsSuccess)
                         {
 #pragma warning disable CS4014 // Fire-and-forget cleanup is intentional
@@ -272,17 +242,14 @@ public sealed class FlowWithResourceAsyncStage<TIn, TOut, TResource> : GraphStag
             }));
         }
 
-        /// <summary>
-        /// Restarts the resource by closing and recreating it! (ง'̀-'́)ง
-        /// </summary>
         private void RestartResource()
         {
             if (_resource.HasValue)
             {
                 var oldResource = _resource.Value;
                 _resource = Option<TResource>.None;
-                
-                // Close the old resource before creating a new one (｡•̀ᴗ-)✧
+
+                // Close the old resource before creating a new one
                 _stage._close(oldResource).OnComplete(GetAsyncCallback<Try<Done>>(done =>
                 {
                     if (done.IsSuccess) CreateResource();
@@ -297,17 +264,17 @@ public sealed class FlowWithResourceAsyncStage<TIn, TOut, TResource> : GraphStag
 
         public override void PreStart()
         {
-            // Keep the stage alive even after upstream finishes until we explicitly complete! (◕‿◕)♡
-            // This prevents PostStop from being called while async processing is in flight~! ✨
+            // Keep the stage alive even after upstream finishes until we explicitly complete.
+            // This prevents PostStop from being called while async processing is in flight.
             SetKeepGoing(true);
-            
-            // Create the resource when the stage starts! (ﾉ◕ヮ◕)ﾉ*:･ﾟ✧
+
+            // Create the resource when the stage starts.
             CreateResource();
         }
 
         public override void PostStop()
         {
-            // Clean up the resource when the stage stops! (◕‿◕✿)
+            // Clean up the resource when the stage stops.
             if (_resource.HasValue)
             {
 #pragma warning disable CS4014 // Fire-and-forget cleanup is intentional for PostStop
@@ -323,17 +290,10 @@ public sealed class FlowWithResourceAsyncStage<TIn, TOut, TResource> : GraphStag
     private readonly Func<TResource, TIn, Task<TOut>> _process;
     private readonly Func<TResource, Task> _close;
 
-    /// <summary>
-    /// Creates a new FlowWithResourceAsync stage! ✨(ﾉ◕ヮ◕)ﾉ*:･ﾟ✧
-    /// </summary>
-    /// <param name="create">Factory to create the resource asynchronously</param>
-    /// <param name="process">Function to process each element with the resource</param>
-    /// <param name="close">Function to close/cleanup the resource</param>
-    /// <remarks>
-    /// CopilotNotes: The resource lifecycle is managed automatically - created on PreStart,
-    /// used for all elements, and cleaned up on PostStop. Perfect for database connections,
-    /// HTTP clients, or any stateful resource that needs proper cleanup! uwu
-    /// </remarks>
+    /// <summary>The stage behind <see cref="FlowWithResourceAsyncDsl"/>.</summary>
+    /// <param name="create">Creates the resource when the stream starts.</param>
+    /// <param name="process">Processes an element with the resource.</param>
+    /// <param name="close">Closes the resource when the stream stops.</param>
     public FlowWithResourceAsyncStage(
         Func<Task<TResource>> create,
         Func<TResource, TIn, Task<TOut>> process,
@@ -348,35 +308,17 @@ public sealed class FlowWithResourceAsyncStage<TIn, TOut, TResource> : GraphStag
         Shape = new FlowShape<TIn, TOut>(In, Out);
     }
 
-    /// <summary>
-    /// The inlet for incoming elements (◕‿◕)
-    /// </summary>
     public Inlet<TIn> In { get; }
 
-    /// <summary>
-    /// The outlet for processed elements! ✨
-    /// </summary>
     public Outlet<TOut> Out { get; }
 
-    /// <summary>
-    /// The flow shape of this stage nya~
-    /// </summary>
     public override FlowShape<TIn, TOut> Shape { get; }
 
-    /// <summary>
-    /// Default attributes for this stage (◕‿◕✿)
-    /// </summary>
     protected override Attributes InitialAttributes => DefaultAttributes.UnfoldResourceSourceAsync;
 
-    /// <summary>
-    /// Creates the graph stage logic! (ﾉ◕ヮ◕)ﾉ*:･ﾟ✧
-    /// </summary>
-    protected override GraphStageLogic CreateLogic(Attributes inheritedAttributes) 
+    protected override GraphStageLogic CreateLogic(Attributes inheritedAttributes)
         => new Logic(this, inheritedAttributes);
 
-    /// <summary>
-    /// String representation uwu
-    /// </summary>
     public override string ToString() => "FlowWithResourceAsync";
 }
 

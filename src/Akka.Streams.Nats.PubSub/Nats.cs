@@ -4,230 +4,194 @@ using NATS.Client.Core;
 
 namespace Akka.Streams.Nats.PubSub;
 
-/// <summary>
-/// Super kawaii DSL helpers for creating NATS sources, sinks, and flows~! ✨
-/// Use these static methods to easily integrate NATS with your Akka.Streams pipelines! (◕‿◕)♡
-/// </summary>
+/// <summary>Sources, flows and sinks for core NATS: publish, subscribe and request/reply.</summary>
 /// <remarks>
-/// CopilotNotes: This is the main entry point for users. Provides a fluent API similar to
-/// Akka.Streams.Dsl pattern. All methods return standard Akka.Streams Source/Sink/Flow types.
+/// Core NATS does not store messages. A message that nobody receives in time is lost. Use JetStream if that is a
+/// problem.
 /// </remarks>
 public static partial class NatsDsl
 {
-    /// <summary>
-    /// Creates a Source that subscribes to NATS messages~! 📬✨
-    /// Messages will flow from NATS into your stream! So cool~! uwu
-    /// </summary>
-    /// <typeparam name="T">The type to deserialize NATS messages into! 🌸</typeparam>
-    /// <param name="connection">The NATS connection to use (must be connected!) ✨</param>
-    /// <param name="subject">The subject pattern to subscribe to (supports wildcards!) uwu</param>
-    /// <param name="queueGroup">Optional queue group for load balancing! Multiple subscribers with the same queue group share messages! 🎯</param>
-    /// <param name="opts">Optional subscription options for extra control~! 🎀</param>
+    /// <summary>Creates a source that emits the messages of a subject.</summary>
+    /// <remarks>
+    /// The subscription starts with the stream and ends with it. It gets only messages that are published in
+    /// between.
+    /// </remarks>
+    /// <param name="connection">The NATS connection.</param>
+    /// <param name="subject">
+    /// The subject. It can contain wildcards: <c>*</c> for one token, <c>&gt;</c> for all that follow.
+    /// </param>
+    /// <param name="queueGroup">The queue group. Each message goes to only one of the subscribers of a group.</param>
+    /// <param name="opts">Options of the subscription.</param>
     /// <param name="unreadable">What to do with a message whose payload cannot be deserialized.</param>
     /// <param name="failOnDroppedMessages">
-    /// When true, the stream fails with <see cref="NatsMessagesDroppedException"/> after it lost messages because it was
-    /// too slow. NATS does not slow down the publisher: once the buffer of the subscription is full, new messages are
-    /// dropped. Set its size in <c>opts</c> or with <c>NatsOpts.SubPendingChannelCapacity</c>.
+    /// When true, the stream fails with <see cref="NatsMessagesDroppedException"/> after it lost messages because
+    /// it was too slow. NATS does not slow down the publisher: once the buffer of the subscription is full, new
+    /// messages are dropped. Set its size in <c>opts</c> or with <c>NatsOpts.SubPendingChannelCapacity</c>.
     /// </param>
-    /// <returns>A Source that emits NATS messages! ヾ(≧▽≦*)o</returns>
-    /// <example>
-    /// // Regular subscription
-    /// var source = NatsDsl.Subscribe&lt;MyMessage&gt;(connection, "my.subject.*");
-    /// 
-    /// // Queue group subscription for load balancing! ✨
-    /// var source = NatsDsl.Subscribe&lt;MyMessage&gt;(connection, "work.queue", queueGroup: "workers");
-    /// source.RunForeach(msg => Console.WriteLine(msg.Data), materializer);
-    /// </example>
-    /// <remarks>
-    /// The subscription lives exactly as long as the stream.
-    /// The subscription is created, messages are pulled, and cleanup happens automatically! ✨
-    /// Queue groups enable load balancing - NATS will distribute messages across all subscribers in the group! (◕‿◕)♡
-    /// </remarks>
+    /// <param name="serializer">The payload serializer. Defaults to the one of the connection.</param>
     public static Source<NatsMsg<T>, NotUsed> Subscribe<T>(
         INatsConnection connection,
         string subject,
         string? queueGroup = null,
         NatsSubOpts? opts = null,
         UnreadablePayload unreadable = UnreadablePayload.Fail,
-        bool failOnDroppedMessages = false)
+        bool failOnDroppedMessages = false,
+        INatsDeserialize<T>? serializer = null)
     {
         return Source.UnfoldResourceAsync<NatsMsg<T>, Subscription<T>>(
-                create: () => Subscription<T>.OpenAsync(connection, subject, queueGroup, opts, failOnDroppedMessages),
+                create: () => Subscription<T>.OpenAsync(
+                    connection, subject, queueGroup, opts, serializer, failOnDroppedMessages),
                 read: subscription => subscription.ReadAsync(),
                 close: subscription => subscription.CloseAsync())
             .HandleUnreadable(unreadable, message => message.Error);
     }
 
-    /// <summary>
-    /// Creates a Sink that publishes messages to a fixed NATS subject~! 📤✨
-    /// Elements flowing into this sink will be published to NATS! uwu
-    /// </summary>
-    /// <typeparam name="T">The type of messages to publish (will be serialized)! 🌸</typeparam>
-    /// <param name="connection">The NATS connection to use for publishing ✨</param>
-    /// <param name="subject">The subject to publish all messages to! 📬</param>
-    /// <param name="opts">Optional publish options for headers and configuration~! 🎀</param>
-    /// <param name="parallelism">How many publishes may be in flight at once. Results keep the input order. With more than one, messages can reach the server out of order.</param>
-    /// <returns>A Sink that publishes to NATS and materializes to a count of published messages! (｡•̀ᴗ-)✧</returns>
-    /// <example>
-    /// var sink = Nats.Publish&lt;MyMessage&gt;(connection, "my.subject");
-    /// var count = await Source.Single(new MyMessage()).RunWith(sink, materializer);
-    /// Console.WriteLine($"Published {count} messages~!");
-    /// </example>
+    /// <summary>Creates a sink that publishes every element to one subject, and counts them.</summary>
+    /// <remarks>The returned task faults if a message cannot be published.</remarks>
+    /// <param name="connection">The NATS connection.</param>
+    /// <param name="subject">The subject to publish to.</param>
+    /// <param name="opts">Publish options for all messages.</param>
+    /// <param name="parallelism">
+    /// How many operations may be in flight at once. Results keep the input order, but with more than one, messages
+    /// can reach the server out of order.
+    /// </param>
+    /// <param name="serializer">The payload serializer. Defaults to the one of the connection.</param>
     public static Sink<T, Task<long>> Publish<T>(
         INatsConnection connection,
         string subject,
         NatsPubOpts? opts = null,
-        int parallelism = 1)
+        int parallelism = 1,
+        INatsSerialize<T>? serializer = null)
     {
-        return CreatePublishSink(connection, FixedSubject<T>(subject), opts, parallelism);
+        return CreatePublishSink(connection, FixedSubject<T>(subject), opts, parallelism, serializer);
     }
 
-    /// <summary>
-    /// Creates a Sink that publishes messages to dynamic NATS subjects~! 📤✨
-    /// The subject for each message is determined by your mapper function! So flexible~! ヾ(≧▽≦*)o
-    /// </summary>
-    /// <typeparam name="T">The type of messages to publish (will be serialized)! 🌸</typeparam>
-    /// <param name="connection">The NATS connection to use for publishing ✨</param>
-    /// <param name="subjectMapper">A function that determines the subject for each message! Super useful~! uwu</param>
-    /// <param name="opts">Optional publish options for headers and configuration~! 🎀</param>
-    /// <param name="parallelism">How many publishes may be in flight at once. Results keep the input order. With more than one, messages can reach the server out of order.</param>
-    /// <returns>A Sink that publishes to NATS and materializes to a count of published messages! (｡•̀ᴗ-)✧</returns>
-    /// <example>
-    /// var sink = Nats.PublishDynamic&lt;MyMessage&gt;(connection, msg => $"events.{msg.Type}");
-    /// await Source.Single(new MyMessage { Type = "user.created" }).RunWith(sink, materializer);
-    /// </example>
+    /// <summary>Creates a sink that publishes every element to a subject of its own, and counts them.</summary>
+    /// <remarks>The returned task faults if a message cannot be published.</remarks>
+    /// <param name="connection">The NATS connection.</param>
+    /// <param name="subjectMapper">Returns the subject for an element.</param>
+    /// <param name="opts">Publish options for all messages.</param>
+    /// <param name="parallelism">
+    /// How many operations may be in flight at once. Results keep the input order, but with more than one, messages
+    /// can reach the server out of order.
+    /// </param>
+    /// <param name="serializer">The payload serializer. Defaults to the one of the connection.</param>
     public static Sink<T, Task<long>> PublishDynamic<T>(
         INatsConnection connection,
         Func<T, string> subjectMapper,
         NatsPubOpts? opts = null,
-        int parallelism = 1)
+        int parallelism = 1,
+        INatsSerialize<T>? serializer = null)
     {
-        return CreatePublishSink(connection, subjectMapper, opts, parallelism);
+        return CreatePublishSink(connection, subjectMapper, opts, parallelism, serializer);
     }
 
-    /// <summary>
-    /// Creates a Flow that performs NATS request/response for each element~! 🔄✨
-    /// Send requests and get responses back in your stream! Like magic~! (◕‿◕)♡
-    /// </summary>
-    /// <typeparam name="TRequest">The type of request to send! 📤</typeparam>
-    /// <typeparam name="TResponse">The type of response to receive! 📥</typeparam>
-    /// <param name="connection">The NATS connection to use ✨</param>
-    /// <param name="subject">The subject to send requests to! 📬</param>
-    /// <param name="timeout">Optional timeout for each request (defaults to 5 seconds) uwu~</param>
-    /// <param name="requestOpts">Optional request options for extra control! 🌸</param>
-    /// <param name="parallelism">How many requests may be in flight at once. Results keep the input order. With more than one, requests can reach the responders out of order.</param>
-    /// <returns>A Flow that transforms requests into responses via NATS! ヾ(≧▽≦*)o</returns>
-    /// <example>
-    /// var flow = Nats.Request&lt;GetUserRequest, UserResponse&gt;(connection, "users.get", TimeSpan.FromSeconds(3));
-    /// await Source.Single(new GetUserRequest { Id = 123 })
-    ///     .Via(flow)
-    ///     .RunForeach(response => Console.WriteLine(response.Name), materializer);
-    /// </example>
+    /// <summary>Creates a flow that sends every element as a request, and emits the replies.</summary>
+    /// <remarks>
+    /// The stream fails if nobody listens on the subject, if no reply arrives in time, or if a reply cannot be
+    /// deserialized.
+    /// </remarks>
+    /// <param name="connection">The NATS connection.</param>
+    /// <param name="subject">The subject to send the requests to.</param>
+    /// <param name="timeout">How long to wait for a reply. Defaults to the request timeout of the connection.</param>
+    /// <param name="requestOpts">Options for the subscription that receives the reply.</param>
+    /// <param name="parallelism">
+    /// How many operations may be in flight at once. Results keep the input order, but with more than one, messages
+    /// can reach the server out of order.
+    /// </param>
+    /// <param name="requestSerializer">The serializer of the requests. Defaults to the one of the connection.</param>
+    /// <param name="replySerializer">The serializer of the replies. Defaults to the one of the connection.</param>
     public static Flow<TRequest, TResponse, NotUsed> Request<TRequest, TResponse>(
         INatsConnection connection,
         string subject,
         TimeSpan? timeout = null,
         NatsSubOpts? requestOpts = null,
-        int parallelism = 1)
+        int parallelism = 1,
+        INatsSerialize<TRequest>? requestSerializer = null,
+        INatsDeserialize<TResponse>? replySerializer = null)
     {
-        return CreateRequestFlow<TRequest, TResponse>(connection, FixedSubject<TRequest>(subject), timeout, requestOpts, parallelism);
+        return CreateRequestFlow<TRequest, TResponse>(connection, FixedSubject<TRequest>(subject), timeout, requestOpts, parallelism, requestSerializer, replySerializer);
     }
 
     /// <summary>
-    /// Creates a Flow that performs NATS request/response with dynamic subject routing~! 🔄✨
-    /// The subject for each request is determined by your mapper function! Sugoi~! ヾ(≧▽≦*)o
+    /// Creates a flow that sends every element as a request to a subject of its own, and emits the replies.
     /// </summary>
-    /// <typeparam name="TRequest">The type of request to send! 📤</typeparam>
-    /// <typeparam name="TResponse">The type of response to receive! 📥</typeparam>
-    /// <param name="connection">The NATS connection to use ✨</param>
-    /// <param name="subjectMapper">A function that determines the subject for each request! 🌸</param>
-    /// <param name="timeout">Optional timeout for each request (defaults to 5 seconds) uwu~</param>
-    /// <param name="requestOpts">Optional request options for extra control! 🌸</param>
-    /// <param name="parallelism">How many requests may be in flight at once. Results keep the input order. With more than one, requests can reach the responders out of order.</param>
-    /// <returns>A Flow that transforms requests into responses via NATS! (｡•̀ᴗ-)✧</returns>
-    /// <example>
-    /// var flow = Nats.RequestDynamic&lt;DynamicRequest, Response&gt;(
-    ///     connection, 
-    ///     req => $"services.{req.ServiceName}.request");
-    /// </example>
+    /// <remarks>
+    /// The stream fails if nobody listens on the subject, if no reply arrives in time, or if a reply cannot be
+    /// deserialized.
+    /// </remarks>
+    /// <param name="connection">The NATS connection.</param>
+    /// <param name="subjectMapper">Returns the subject for an element.</param>
+    /// <param name="timeout">How long to wait for a reply. Defaults to the request timeout of the connection.</param>
+    /// <param name="requestOpts">Options for the subscription that receives the reply.</param>
+    /// <param name="parallelism">
+    /// How many operations may be in flight at once. Results keep the input order, but with more than one, messages
+    /// can reach the server out of order.
+    /// </param>
+    /// <param name="requestSerializer">The serializer of the requests. Defaults to the one of the connection.</param>
+    /// <param name="replySerializer">The serializer of the replies. Defaults to the one of the connection.</param>
     public static Flow<TRequest, TResponse, NotUsed> RequestDynamic<TRequest, TResponse>(
         INatsConnection connection,
         Func<TRequest, string> subjectMapper,
         TimeSpan? timeout = null,
         NatsSubOpts? requestOpts = null,
-        int parallelism = 1)
+        int parallelism = 1,
+        INatsSerialize<TRequest>? requestSerializer = null,
+        INatsDeserialize<TResponse>? replySerializer = null)
     {
-        return CreateRequestFlow<TRequest, TResponse>(connection, subjectMapper, timeout, requestOpts, parallelism);
+        return CreateRequestFlow<TRequest, TResponse>(connection, subjectMapper, timeout, requestOpts, parallelism, requestSerializer, replySerializer);
     }
 
     /// <summary>
-    /// Creates a Flow that publishes to NATS as a side effect while transforming input to output~! 🌸✨
-    /// This is perfect for "publish an event AND pass along some result" scenarios! So versatile~! uwu
+    /// Creates a flow that publishes a message for every element to one subject, and goes on with a value made from
+    /// the element.
     /// </summary>
-    /// <typeparam name="TIn">The type of input elements! 📥</typeparam>
-    /// <typeparam name="TPublish">The type to publish to NATS! 📤</typeparam>
-    /// <typeparam name="TOut">The type to emit downstream! 📬</typeparam>
-    /// <param name="connection">The NATS connection to use for publishing ✨</param>
-    /// <param name="subject">The subject to publish messages to! 📬</param>
-    /// <param name="publishMapper">Function to transform input to the message to publish! 🌸</param>
-    /// <param name="outputMapper">Function to transform input to the output value! ✨</param>
-    /// <param name="opts">Optional publish options for headers and configuration~! 🎀</param>
-    /// <param name="parallelism">How many publishes may be in flight at once. Results keep the input order. With more than one, messages can reach the server out of order.</param>
-    /// <returns>A Flow that publishes to NATS and outputs transformed data! (｡•̀ᴗ-)✧</returns>
-    /// <example>
-    /// // Publish user creation event and pass along the user ID
-    /// var flow = DSL.PublishFlow&lt;User, UserCreatedEvent, string&gt;(
-    ///     connection, 
-    ///     "events.users.created",
-    ///     user => new UserCreatedEvent { Name = user.Name, Email = user.Email },
-    ///     user => user.Id);
-    /// 
-    /// await Source.Single(newUser)
-    ///     .Via(flow)
-    ///     .RunForeach(userId => Console.WriteLine($"Published! ID: {userId}"), materializer);
-    /// </example>
+    /// <param name="connection">The NATS connection.</param>
+    /// <param name="subject">The subject to publish to.</param>
+    /// <param name="publishMapper">Returns the payload for an element.</param>
+    /// <param name="outputMapper">Returns what the flow emits for an element, once the message is published.</param>
+    /// <param name="opts">Publish options for all messages.</param>
+    /// <param name="parallelism">
+    /// How many operations may be in flight at once. Results keep the input order, but with more than one, messages
+    /// can reach the server out of order.
+    /// </param>
+    /// <param name="serializer">The payload serializer. Defaults to the one of the connection.</param>
     public static Flow<TIn, TOut, NotUsed> PublishFlow<TIn, TPublish, TOut>(
         INatsConnection connection,
         string subject,
         Func<TIn, TPublish> publishMapper,
         Func<TIn, TOut> outputMapper,
         NatsPubOpts? opts = null,
-        int parallelism = 1)
+        int parallelism = 1,
+        INatsSerialize<TPublish>? serializer = null)
     {
-        return CreatePublishFlow(connection, FixedSubject<TIn>(subject), publishMapper, outputMapper, opts, parallelism);
+        return CreatePublishFlow(connection, FixedSubject<TIn>(subject), publishMapper, outputMapper, opts, parallelism, serializer);
     }
 
     /// <summary>
-    /// Creates a Flow that publishes to dynamic NATS subjects as a side effect while transforming input to output~! 🌸✨
-    /// The subject for each message is determined by your mapper function! Maximum flexibility~! ヾ(≧▽≦*)o
+    /// Creates a flow that publishes a message for every element to a subject of its own, and goes on with a value
+    /// made from the element.
     /// </summary>
-    /// <typeparam name="TIn">The type of input elements! 📥</typeparam>
-    /// <typeparam name="TPublish">The type to publish to NATS! 📤</typeparam>
-    /// <typeparam name="TOut">The type to emit downstream! 📬</typeparam>
-    /// <param name="connection">The NATS connection to use for publishing ✨</param>
-    /// <param name="subjectMapper">Function to determine the subject for each message! Super useful~! uwu</param>
-    /// <param name="publishMapper">Function to transform input to the message to publish! 🌸</param>
-    /// <param name="outputMapper">Function to transform input to the output value! ✨</param>
-    /// <param name="opts">Optional publish options for headers and configuration~! 🎀</param>
-    /// <param name="parallelism">How many requests may be in flight at once. Results keep the input order. With more than one, requests can reach the responders out of order.</param>
-    /// <returns>A Flow that publishes to NATS and outputs transformed data! (｡•̀ᴗ-)✧</returns>
-    /// <example>
-    /// // Publish different event types to different subjects, pass along event IDs
-    /// var flow = DSL.PublishFlowDynamic&lt;Event, EventData, Guid&gt;(
-    ///     connection,
-    ///     evt => $"events.{evt.Type}",
-    ///     evt => evt.Data,
-    ///     evt => evt.Id);
-    /// </example>
+    /// <param name="connection">The NATS connection.</param>
+    /// <param name="subjectMapper">Returns the subject for an element.</param>
+    /// <param name="publishMapper">Returns the payload for an element.</param>
+    /// <param name="outputMapper">Returns what the flow emits for an element, once the message is published.</param>
+    /// <param name="opts">Publish options for all messages.</param>
+    /// <param name="parallelism">
+    /// How many operations may be in flight at once. Results keep the input order, but with more than one, messages
+    /// can reach the server out of order.
+    /// </param>
+    /// <param name="serializer">The payload serializer. Defaults to the one of the connection.</param>
     public static Flow<TIn, TOut, NotUsed> PublishFlowDynamic<TIn, TPublish, TOut>(
         INatsConnection connection,
         Func<TIn, string> subjectMapper,
         Func<TIn, TPublish> publishMapper,
         Func<TIn, TOut> outputMapper,
         NatsPubOpts? opts = null,
-        int parallelism = 1)
+        int parallelism = 1,
+        INatsSerialize<TPublish>? serializer = null)
     {
-        return CreatePublishFlow(connection, subjectMapper, publishMapper, outputMapper, opts, parallelism);
+        return CreatePublishFlow(connection, subjectMapper, publishMapper, outputMapper, opts, parallelism, serializer);
     }
 
     private static Func<T, string> FixedSubject<T>(string subject)
@@ -242,7 +206,8 @@ public static partial class NatsDsl
         Func<TIn, TPublish> publishMapper,
         Func<TIn, TOut> outputMapper,
         NatsPubOpts? opts,
-        int parallelism)
+        int parallelism,
+        INatsSerialize<TPublish>? serializer)
     {
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(subjectMapper);
@@ -251,7 +216,8 @@ public static partial class NatsDsl
 
         return AsyncFlow.Create<TIn, TOut>(parallelism, async element =>
         {
-            await connection.PublishAsync(subjectMapper(element), publishMapper(element), opts: opts);
+            await connection.PublishAsync(
+                subjectMapper(element), publishMapper(element), serializer: serializer, opts: opts);
             return outputMapper(element);
         });
     }
@@ -260,9 +226,11 @@ public static partial class NatsDsl
         INatsConnection connection,
         Func<T, string> subjectMapper,
         NatsPubOpts? opts,
-        int parallelism)
+        int parallelism,
+        INatsSerialize<T>? serializer)
     {
-        return CreatePublishFlow(connection, subjectMapper, element => element, _ => NotUsed.Instance, opts, parallelism)
+        return CreatePublishFlow(
+                connection, subjectMapper, element => element, _ => NotUsed.Instance, opts, parallelism, serializer)
             .ToMaterialized(Sink.Aggregate<NotUsed, long>(0L, (count, _) => count + 1), Keep.Right);
     }
 
@@ -271,7 +239,9 @@ public static partial class NatsDsl
         Func<TRequest, string> subjectMapper,
         TimeSpan? timeout,
         NatsSubOpts? requestOpts,
-        int parallelism)
+        int parallelism,
+        INatsSerialize<TRequest>? requestSerializer,
+        INatsDeserialize<TResponse>? replySerializer)
     {
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(subjectMapper);
@@ -282,6 +252,8 @@ public static partial class NatsDsl
             var response = await connection.RequestAsync<TRequest, TResponse>(
                 subjectMapper(request),
                 request,
+                requestSerializer: requestSerializer,
+                replySerializer: replySerializer,
                 replyOpts: requestOpts,
                 cancellationToken: timeoutSource?.Token ?? CancellationToken.None);
             response.EnsureSuccess();
