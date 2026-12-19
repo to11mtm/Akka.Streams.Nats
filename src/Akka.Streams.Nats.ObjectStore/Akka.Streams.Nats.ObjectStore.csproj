@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="Akka.Streams" Version="$(AkkaVersion)" />
+    <PackageReference Include="NATS.Client.ObjectStore" Version="$(NatsVersion)" />
+  </ItemGroup>
+
+</Project>

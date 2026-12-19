@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>GlutenFree.Akka.Streams.Nats.PubSub</PackageId>
+    <AssemblyName>GlutenFree.Akka.Streams.Nats.PubSub</AssemblyName>
+    <Description>Akka.Streams sources, flows and sinks for NATS core publish, subscribe and request/reply.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Akka.Streams" Version="$(AkkaVersion)" />
+    <PackageReference Include="NATS.Client.Core" Version="$(NatsVersion)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Akka.Streams.Nats.Shared\Akka.Streams.Nats.Shared.csproj" />
+  </ItemGroup>
+
+</Project>

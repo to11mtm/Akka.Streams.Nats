@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFrameworks>$(TestTargetFrameworks)</TargetFrameworks>
+        <IsTestProject>true</IsTestProject>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Akka.Streams" Version="$(AkkaVersion)" />
+        <PackageReference Include="Akka.Serialization.V2" Version="$(AkkaVersion)" Condition="$(AkkaVersion.StartsWith('1.6'))" />
+        <PackageReference Include="coverlet.collector" Version="6.0.0"/>
+        <PackageReference Include="Docker.DotNet" Version="3.125.15" />
+        <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0"/>
+        <PackageReference Include="NATS.Client.Serializers.Json" Version="$(NatsVersion)" />
+        <PackageReference Include="NATS.Net" Version="$(NatsVersion)" />
+        <PackageReference Include="xunit" Version="2.5.3"/>
+        <PackageReference Include="xunit.runner.visualstudio" Version="2.5.3"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <Using Include="Xunit"/>
+    </ItemGroup>
+
+    <ItemGroup>
+      <ProjectReference Include="..\Akka.Streams.Nats.Examples\Akka.Streams.Nats.Examples.csproj" />
+      <ProjectReference Include="..\Akka.Streams.Nats.KeyValueStore\Akka.Streams.Nats.KeyValueStore.csproj" />
+      <ProjectReference Include="..\Akka.Streams.Nats.PubSub\Akka.Streams.Nats.PubSub.csproj" />
+      <ProjectReference Include="..\Akka.Streams.Nats.JetStream\Akka.Streams.Nats.JetStream.csproj" />
+    </ItemGroup>
+
+</Project>

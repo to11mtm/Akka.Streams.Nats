@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>GlutenFree.Akka.Streams.Nats.Shared</PackageId>
+    <AssemblyName>GlutenFree.Akka.Streams.Nats.Shared</AssemblyName>
+    <Description>Shared building blocks for the GlutenFree.Akka.Streams.Nats packages.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Akka.Streams" Version="$(AkkaVersion)" />
+    <PackageReference Include="NATS.Client.Core" Version="$(NatsVersion)" />
+  </ItemGroup>
+
+</Project>
