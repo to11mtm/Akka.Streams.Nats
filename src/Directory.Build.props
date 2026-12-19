@@ -1,23 +1,23 @@
 <Project>
 
   <PropertyGroup>
-    <TargetFrameworks>net8.0</TargetFrameworks>
-    <TestTargetFrameworks>net8.0;net10.0</TestTargetFrameworks>
+    <TargetFrameworks>net10.0</TargetFrameworks>
+    <TestTargetFrameworks>net10.0</TestTargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <!-- Not every public member has a doc comment yet. -->
     <NoWarn>$(NoWarn);CS1591</NoWarn>
 
-    <AkkaVersion>1.5.76</AkkaVersion>
+    <AkkaVersion>1.6.0-beta10</AkkaVersion>
     <NatsVersion>3.4.1</NatsVersion>
   </PropertyGroup>
 
   <!-- Shared by every package. A project ships only if it sets IsPackable itself. -->
   <PropertyGroup>
     <IsPackable>false</IsPackable>
-    <!-- 0.1.x is for Akka 1.5. The akka-1.6 branch uses 0.2.x. -->
-    <Version>0.1.0-beta1</Version>
+    <!-- 0.2.x is for Akka 1.6. It must stay a prerelease while Akka 1.6 is one. -->
+    <Version>0.2.0-beta1</Version>
     <Authors>to11mtm</Authors>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/to11mtm/Akka.Streams.Nats</PackageProjectUrl>
