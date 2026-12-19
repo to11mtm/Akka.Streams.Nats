@@ -1,7 +1,7 @@
 ﻿using System.Collections.Immutable;
 using Akka.Actor;
 using Akka.Streams.Dsl;
-using Akka.Streams.NATS.Shared;
+using Akka.Streams.Nats.Shared;
 using Akka.Streams.Supervision;
 
 namespace Akka.Streams.Nats.Tests.KeyValueStore;

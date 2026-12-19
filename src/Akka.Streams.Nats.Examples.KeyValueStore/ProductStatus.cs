@@ -1,6 +1,6 @@
 ﻿using Akka.Util;
 
-namespace Akka.Streams.NATS.Examples.KeyValueStore;
+namespace Akka.Streams.Nats.Examples.KeyValueStore;
 
 /// <summary>
 /// Super kawaii data model for product status! 🎁✨

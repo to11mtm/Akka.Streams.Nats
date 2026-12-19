@@ -3,7 +3,7 @@ using NATS.Client.Core;
 using NATS.Client.JetStream;
 using NATS.Client.JetStream.Models;
 
-namespace Akka.Streams.NATS.JetStream;
+namespace Akka.Streams.Nats.JetStream;
 
 /// <summary>
 /// Super kawaii extension methods for fluent NATS JetStream operations~! 🚀✨

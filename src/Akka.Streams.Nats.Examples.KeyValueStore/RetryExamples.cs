@@ -1,9 +1,10 @@
 ﻿using Akka.Actor;
 using Akka.Streams.Dsl;
+using Akka.Streams.Nats.KeyValueStore;
 using NATS.Client.Core;
 using NATS.Client.KeyValueStore;
 
-namespace Akka.Streams.NATS.KeyValueStore;
+namespace Akka.Streams.Nats.Examples.KeyValueStore;
 
 /// <summary>
 /// Super kawaii examples showing how to use KvTryUpdateWithRetry! 🔄✨

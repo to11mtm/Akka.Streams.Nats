@@ -1,6 +1,6 @@
 using Akka.Actor;
 using Akka.Streams.Dsl;
-using Akka.Streams.NATS.KeyValueStore;
+using Akka.Streams.Nats.KeyValueStore;
 using NATS.Client.Core;
 using NATS.Client.JetStream;
 using NATS.Client.KeyValueStore;

@@ -1,7 +1,7 @@
 using System.Buffers;
 using Akka.Actor;
 using Akka.Streams.Dsl;
-using Akka.Streams.NATS.PubSub;
+using Akka.Streams.Nats.PubSub;
 using NATS.Client.Core;
 
 namespace Akka.Streams.Nats.Tests;

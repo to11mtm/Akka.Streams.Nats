@@ -1,8 +1,8 @@
 using Akka.Actor;
 using Akka.Streams.Dsl;
-using Akka.Streams.NATS.PubSub;
+using Akka.Streams.Nats.PubSub;
 using NATS.Client.Core;
-using static Akka.Streams.NATS.JetStream.JetStream;
+using static Akka.Streams.Nats.JetStream.JetStream;
 
 namespace Akka.Streams.Nats.Tests;
 

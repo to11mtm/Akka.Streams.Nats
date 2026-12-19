@@ -1,10 +1,10 @@
 ﻿using Akka.Actor;
 using Akka.Streams.Dsl;
-using Akka.Streams.NATS.KeyValueStore;
+using Akka.Streams.Nats.KeyValueStore;
 using NATS.Client.Core;
 using NATS.Client.KeyValueStore;
 
-namespace Akka.Streams.NATS.Examples.KeyValueStore;
+namespace Akka.Streams.Nats.Examples.KeyValueStore;
 
 /// <summary>
 /// Super kawaii example showing a complete reactive pipeline! 💖✨

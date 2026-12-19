@@ -1,11 +1,11 @@
 ﻿using Akka.Actor;
 using Akka.Streams.Dsl;
-using Akka.Streams.NATS.JetStream;
+using Akka.Streams.Nats.JetStream;
 using NATS.Client.Core;
 using NATS.Client.JetStream;
 using NATS.Client.JetStream.Models;
 using NATS.Client.Serializers.Json;
-using static Akka.Streams.NATS.JetStream.JetStream;
+using static Akka.Streams.Nats.JetStream.JetStream;
 
 namespace Akka.Streams.Nats.Tests.JetStream;
 
@@ -298,7 +298,7 @@ public class JetStreamDSLTests : IClassFixture<NatsJetStreamDockerFixture>, IAsy
         var msg = await Next(_connection!, stream, durable,
                 serializer: NatsJsonSerializer<string>.Default,
                 opts: new NatsJSNextOpts { Expires = TimeSpan.FromSeconds(5) })
-            .RunWith(Sink.First<INatsJSMsg<string>?>(), _materializer!);
+            .RunWith(Sink.First<INatsJSMsg<string>>(), _materializer!);
 
         Assert.NotNull(msg);
         Assert.Equal("one", msg.Data);
@@ -355,7 +355,7 @@ public class JetStreamDSLTests : IClassFixture<NatsJetStreamDockerFixture>, IAsy
         };
 
         // Publish using JsPublish flow! ✨
-        var publishFlow = NATS.JetStream.JetStream.JsPublish<TestMessage, TestMessage, PubAckResponse>(
+        var publishFlow = Nats.JetStream.JetStream.JsPublish<TestMessage, TestMessage, PubAckResponse>(
             connection: _connection!,
             subject: subject,
             mapMsg: msg => msg,
@@ -373,7 +373,7 @@ public class JetStreamDSLTests : IClassFixture<NatsJetStreamDockerFixture>, IAsy
         Assert.False(acks.Any(ack => ack.Duplicate));
 
         // Now consume the messages to verify they were actually published! (◕‿◕)✨
-        var consumeSource = NATS.JetStream.JetStream.Consume<TestMessage>(
+        var consumeSource = Nats.JetStream.JetStream.Consume<TestMessage>(
             _connection!, stream, durable,
             serializer: NatsJsonSerializer<TestMessage>.Default);
 
@@ -423,7 +423,7 @@ public class JetStreamDSLTests : IClassFixture<NatsJetStreamDockerFixture>, IAsy
         };
 
         // Dynamic publish flow routes based on event type! uwu~
-        var dynamicFlow = NATS.JetStream.JetStream.JsPublishDynamic<EventMessage, EventMessage, (string Type, string Stream)>(
+        var dynamicFlow = Nats.JetStream.JetStream.JsPublishDynamic<EventMessage, EventMessage, (string Type, string Stream)>(
             connection: _connection!,
             subjectSelector: evt => evt.Type == "user" ? userSubject : orderSubject,
             mapMsg: evt => evt,
@@ -463,7 +463,7 @@ public class JetStreamDSLTests : IClassFixture<NatsJetStreamDockerFixture>, IAsy
         };
 
         // Map to custom output with input data + ack info! uwu~
-        var publishFlow = NATS.JetStream.JetStream.JsPublish<OrderMessage, OrderMessage, (string OrderId, ulong Seq, decimal Amount)>(
+        var publishFlow = Nats.JetStream.JetStream.JsPublish<OrderMessage, OrderMessage, (string OrderId, ulong Seq, decimal Amount)>(
             connection: _connection!,
             subject: subject,
             mapMsg: order => order,

@@ -24,7 +24,7 @@ var result = await Source.From(data)
 Publish to a fixed subject directly from a Source~!
 
 ```csharp
-using Akka.Streams.NATS.JetStream;  // Import for extension methods! ✨
+using Akka.Streams.Nats.JetStream;  // Import for extension methods! ✨
 
 public record Order(string Id, decimal Amount);
 

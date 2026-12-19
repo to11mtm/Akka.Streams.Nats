@@ -1,11 +1,11 @@
 using Akka.Streams.Dsl;
-using Akka.Streams.NATS.Shared;
+using Akka.Streams.Nats.Shared;
 using Akka.Util;
 using NATS.Client.Core;
 using NATS.Client.JetStream;
 using NATS.Client.KeyValueStore;
 
-namespace Akka.Streams.NATS.KeyValueStore;
+namespace Akka.Streams.Nats.KeyValueStore;
 
 /// <summary>
 /// Retry decision for KV TryUpdate operations! 🔄✨
@@ -262,7 +262,7 @@ public static class NatsKVDsl
                 var revision = await store.PutAsync(key, value, serializer, cancellationToken: cancellationToken);
                 return mapOutput(input, revision);
             },
-            // Close: No explicit cleanup needed for INatsKVStore in NATS.Net v2! 🧹
+            // Close: No explicit cleanup needed for INatsKVStore in NATS.Net! 🧹
             close: _ => Task.CompletedTask);
     }
 
@@ -302,7 +302,7 @@ public static class NatsKVDsl
                 var revision = await store.PutAsync(key, value, serializer, cancellationToken: cancellationToken);
                 return mapOutput(input, revision);
             },
-            // Close: No explicit cleanup needed for INatsKVStore in NATS.Net v2! 🧹
+            // Close: No explicit cleanup needed for INatsKVStore in NATS.Net! 🧹
             close: _ => Task.CompletedTask);
     }
 
@@ -344,7 +344,7 @@ public static class NatsKVDsl
                 // CopilotNotes: TryUpdateAsync returns NatsResult<ulong> (new revision on success)! ✨
                 return mapOutput(input, result);
             },
-            // Close: No explicit cleanup needed for INatsKVStore in NATS.Net v2! 🧹
+            // Close: No explicit cleanup needed for INatsKVStore in NATS.Net! 🧹
             close: _ => Task.CompletedTask);
     }
 
@@ -387,7 +387,7 @@ public static class NatsKVDsl
                 // CopilotNotes: Converting NatsResult to Option for backward compatibility! ✨
                 return mapOutput(input, result.Success ? result.Value : Option<ulong>.None);
             },
-            // Close: No explicit cleanup needed for INatsKVStore in NATS.Net v2! 🧹
+            // Close: No explicit cleanup needed for INatsKVStore in NATS.Net! 🧹
             close: _ => Task.CompletedTask);
     }
 
@@ -520,7 +520,7 @@ public static class NatsKVDsl
                     }
                 }
             },
-            // Close: No explicit cleanup needed for INatsKVStore in NATS.Net v2! 🧹
+            // Close: No explicit cleanup needed for INatsKVStore in NATS.Net! 🧹
             close: _ => Task.CompletedTask);
     }
 
@@ -655,7 +655,7 @@ public static class NatsKVDsl
                     }
                 }
             },
-            // Close: No explicit cleanup needed for INatsKVStore in NATS.Net v2! 🧹
+            // Close: No explicit cleanup needed for INatsKVStore in NATS.Net! 🧹
             close: _ => Task.CompletedTask);
     }
 }

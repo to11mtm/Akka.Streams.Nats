@@ -1,9 +1,10 @@
 ﻿using Akka.Actor;
 using Akka.Streams.Dsl;
+using Akka.Streams.Nats.KeyValueStore;
 using NATS.Client.Core;
 using NATS.Client.KeyValueStore;
 
-namespace Akka.Streams.NATS.KeyValueStore;
+namespace Akka.Streams.Nats.Examples.KeyValueStore;
 
 /// <summary>
 /// Example data types for KV store demos~! 🌸
@@ -234,7 +235,7 @@ public static class NatsKVExamples
         await nats.ConnectAsync();
         
         // Watch KV changes and publish events to a NATS subject! (◕‿◕)♡
-        // Note: You'd need to add a reference to Akka.Streams.NATS.PubSub for the Publish sink!
+        // Note: You'd need to add a reference to Akka.Streams.Nats.PubSub for the Publish sink!
         var source = NatsKVDsl.WatchKey<ConfigValue>(
             nats,
             "config",

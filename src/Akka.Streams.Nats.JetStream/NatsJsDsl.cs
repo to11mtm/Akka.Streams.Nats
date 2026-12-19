@@ -1,11 +1,11 @@
 using System.Runtime.CompilerServices;
 using Akka.Streams.Dsl;
-using Akka.Streams.NATS.Shared;
+using Akka.Streams.Nats.Shared;
 using NATS.Client.Core;
 using NATS.Client.JetStream;
 using NATS.Client.JetStream.Models;
 
-namespace Akka.Streams.NATS.JetStream;
+namespace Akka.Streams.Nats.JetStream;
 
 /// <summary>
 /// Super kawaii DSL for NATS JetStream operations with Akka.Streams~! 🚀✨

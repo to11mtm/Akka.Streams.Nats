@@ -1,14 +1,8 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
-    <PropertyGroup>
-        <TargetFramework>net10.0</TargetFramework>
-        <ImplicitUsings>enable</ImplicitUsings>
-        <Nullable>enable</Nullable>
-    </PropertyGroup>
-
-    <ItemGroup>
-      <PackageReference Include="Akka.Streams" Version="1.6.0-beta10" />
-      <PackageReference Include="NATS.Client.ObjectStore" Version="3.4.1" />
-    </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Akka.Streams" Version="$(AkkaVersion)" />
+    <PackageReference Include="NATS.Client.ObjectStore" Version="$(NatsVersion)" />
+  </ItemGroup>
 
 </Project>

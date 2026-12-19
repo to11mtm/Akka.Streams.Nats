@@ -2,7 +2,7 @@ using System.Runtime.ExceptionServices;
 using Akka.Streams.Dsl;
 using Akka.Util;
 
-namespace Akka.Streams.NATS.Shared;
+namespace Akka.Streams.Nats.Shared;
 
 /// <summary>
 /// Creates flows that run an async operation for each element and emit the results in order.

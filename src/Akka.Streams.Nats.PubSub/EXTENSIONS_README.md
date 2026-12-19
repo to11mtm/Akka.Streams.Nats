@@ -40,7 +40,7 @@ var result = await Source.From(requests)
 Perform request/response for each element to a fixed subject:
 
 ```csharp
-using Akka.Streams.NATS.PubSub;  // Import for extension methods! ✨
+using Akka.Streams.Nats.PubSub;  // Import for extension methods! ✨
 
 public record GetUserRequest(int UserId);
 public record UserResponse(int Id, string Name, string Email);

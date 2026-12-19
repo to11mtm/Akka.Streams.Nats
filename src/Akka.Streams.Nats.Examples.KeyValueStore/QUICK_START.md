@@ -19,14 +19,14 @@ The `-js` flag enables JetStream which is required for KeyValue stores! uwu~
 ## Build and Run 🎮
 
 ```bash
-cd Akka.Streams.NATS.Examples.KeyValueStore
+cd Akka.Streams.Nats.Examples.KeyValueStore
 dotnet build
 ```
 
 ## Use the Examples in Your Code ✨
 
 ```csharp
-using Akka.Streams.NATS.Examples.KeyValueStore;
+using Akka.Streams.Nats.Examples.KeyValueStore;
 
 // Run the basic example
 await KvHttpPublishExample.RunExample();

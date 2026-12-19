@@ -1,4 +1,4 @@
-﻿# Akka.Streams.NATS.JetStream 🚀✨
+﻿# Akka.Streams.Nats.JetStream 🚀✨
 
 Super kawaii DSL for integrating NATS JetStream with Akka.Streams~! uwu
 
@@ -18,14 +18,14 @@ Super kawaii DSL for integrating NATS JetStream with Akka.Streams~! uwu
 ## Installation 📦
 
 ```bash
-dotnet add package Akka.Streams.NATS.JetStream
+dotnet add package Akka.Streams.Nats.JetStream
 ```
 
 ## Quick Start! ✨
 
 ```csharp
 using Akka.Streams.Dsl;
-using Akka.Streams.NATS.JetStream;
+using Akka.Streams.Nats.JetStream;
 using NATS.Client.Core;
 
 // Connect to NATS with JetStream enabled! (◕‿◕)♡
@@ -90,7 +90,7 @@ Console.WriteLine($"Published {count} messages!");
 Chain operations directly on Sources and Flows for a more readable style~!
 
 ```csharp
-using Akka.Streams.NATS.JetStream;  // For extension methods! ✨
+using Akka.Streams.Nats.JetStream;  // For extension methods! ✨
 
 await Source.From(messages)
     .JsPublish(
@@ -132,7 +132,7 @@ Creates a Source that continuously consumes messages from a JetStream consumer.
 - `jsOpts` - Optional JetStream context options
 - `cancellationToken` - Optional cancellation token
 
-**Returns:** `Source<NatsJSMsg<T>, NotUsed>`
+**Returns:** `Source<INatsJSMsg<T>, NotUsed>`
 
 **Note:** You must explicitly acknowledge messages using `msg.AckAsync()` or other ack methods! (◕‿◕)♡
 
@@ -150,7 +150,7 @@ Creates a Source that fetches a specific number of messages and completes.
 - `jsOpts` - Optional JetStream context options
 - `cancellationToken` - Optional cancellation token
 
-**Returns:** `Source<NatsJSMsg<T>, NotUsed>`
+**Returns:** `Source<INatsJSMsg<T>, NotUsed>`
 
 **Perfect for batch processing!** uwu~
 
@@ -167,7 +167,7 @@ Creates a Source that fetches the next single message and completes.
 - `jsOpts` - Optional JetStream context options
 - `cancellationToken` - Optional cancellation token
 
-**Returns:** `Source<NatsJSMsg<T>?, NotUsed>`
+**Returns:** `Source<INatsJSMsg<T>, NotUsed>`
 
 **Can be combined with Source.Repeat for polling patterns!** ✨
 
@@ -251,8 +251,8 @@ When you publish to JetStream, you get a `PubAckResponse` that contains:
 ## Requirements ⚙️
 
 - .NET 8.0+
-- Akka.Streams 1.5.55+
-- NATS.Client.JetStream 2.6.11+
+- Akka.Streams 1.6.0-beta10+
+- NATS.Client.JetStream 3.4.1+
 - A NATS server with JetStream enabled! 🚀
 
 ## JetStream Setup 🔧

@@ -1,4 +1,4 @@
-﻿namespace Akka.Streams.NATS.Examples.KeyValueStore;
+﻿namespace Akka.Streams.Nats.Examples.KeyValueStore;
 
 /// <summary>
 /// Mock response from our fake validation API! 🌐✨

@@ -4,7 +4,7 @@ using NATS.Client.Core;
 using NATS.Client.JetStream;
 using NATS.Client.KeyValueStore;
 
-namespace Akka.Streams.NATS.KeyValueStore;
+namespace Akka.Streams.Nats.KeyValueStore;
 
 /// <summary>
 /// Super kawaii extension methods for fluent NATS KeyValue Store operations~! 🗝️✨

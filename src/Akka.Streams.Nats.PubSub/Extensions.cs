@@ -1,7 +1,7 @@
 using Akka.Streams.Dsl;
 using NATS.Client.Core;
 
-namespace Akka.Streams.NATS.PubSub;
+namespace Akka.Streams.Nats.PubSub;
 
 /// <summary>
 /// Super kawaii extension methods for fluent NATS PubSub operations~! 📬✨

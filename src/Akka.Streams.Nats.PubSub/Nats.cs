@@ -1,9 +1,9 @@
 using Akka.Streams.Dsl;
-using Akka.Streams.NATS.Shared;
+using Akka.Streams.Nats.Shared;
 using Akka.Util;
 using NATS.Client.Core;
 
-namespace Akka.Streams.NATS.PubSub;
+namespace Akka.Streams.Nats.PubSub;
 
 /// <summary>
 /// Super kawaii DSL helpers for creating NATS sources, sinks, and flows~! ✨

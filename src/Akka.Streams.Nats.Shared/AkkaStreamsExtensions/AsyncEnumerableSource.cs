@@ -1,7 +1,7 @@
 using Akka.Streams.Dsl;
 using Akka.Util;
 
-namespace Akka.Streams.NATS.Shared;
+namespace Akka.Streams.Nats.Shared;
 
 /// <summary>
 /// Creates sources from async enumerables that hold a server-side resource, such as a pull request or a watch.

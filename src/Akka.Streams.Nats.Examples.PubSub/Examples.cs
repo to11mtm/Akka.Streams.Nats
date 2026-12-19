@@ -1,8 +1,9 @@
 using Akka.Actor;
 using Akka.Streams.Dsl;
+using Akka.Streams.Nats.PubSub;
 using NATS.Client.Core;
 
-namespace Akka.Streams.NATS.PubSub.Examples;
+namespace Akka.Streams.Nats.Examples.PubSub;
 
 /// <summary>
 /// Simple message type for routing examples~! ✨

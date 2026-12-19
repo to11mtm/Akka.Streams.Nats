@@ -192,8 +192,8 @@ source.RunWith(Nats.Publish<string>(nats, "output2"), materializer);
 
 - All stages use `GetAsyncCallback` to bridge async NATS operations with Akka.Streams' synchronous handler model
 - `NatsSubscribeSource` buffers messages when downstream is slow (pull-based backpressure)
-- `NatsPublishSink` waits for each publish to complete before requesting the next element
-- `NatsRequestFlow` sends one request at a time to maintain ordering
+- `Publish` sends one message at a time by default; raise `parallelism` to send more at once
+- `Request` sends one request at a time by default; raise `parallelism` to send more at once (responses stay in order)
 - All stages properly clean up NATS subscriptions on stage completion
 
 ### Error Handling

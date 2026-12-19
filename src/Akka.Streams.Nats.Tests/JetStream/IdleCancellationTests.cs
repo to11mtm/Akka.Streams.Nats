@@ -3,7 +3,7 @@ using Akka.Streams.Dsl;
 using NATS.Client.Core;
 using NATS.Client.JetStream;
 using NATS.Client.JetStream.Models;
-using static Akka.Streams.NATS.JetStream.JetStream;
+using static Akka.Streams.Nats.JetStream.JetStream;
 
 namespace Akka.Streams.Nats.Tests.JetStream;
 

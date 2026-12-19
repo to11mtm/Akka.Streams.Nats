@@ -1,13 +1,14 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
-    <PropertyGroup>
-        <TargetFramework>net10.0</TargetFramework>
-        <ImplicitUsings>enable</ImplicitUsings>
-        <Nullable>enable</Nullable>
-    </PropertyGroup>
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>GlutenFree.Akka.Streams.Nats.Shared</PackageId>
+    <AssemblyName>GlutenFree.Akka.Streams.Nats.Shared</AssemblyName>
+    <Description>Shared building blocks for the GlutenFree.Akka.Streams.Nats packages.</Description>
+  </PropertyGroup>
 
-    <ItemGroup>
-      <PackageReference Include="Akka.Streams" Version="1.6.0-beta10" />
-    </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Akka.Streams" Version="$(AkkaVersion)" />
+  </ItemGroup>
 
 </Project>

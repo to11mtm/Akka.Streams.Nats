@@ -8,7 +8,7 @@ Publishes each element to a fixed JetStream subject and emits a confirmation wit
 
 ```csharp
 using Akka.Streams.Dsl;
-using Akka.Streams.NATS.JetStream;
+using Akka.Streams.Nats.JetStream;
 using NATS.Client.Core;
 using NATS.Client.JetStream;
 
@@ -45,7 +45,7 @@ await Source.From(orders)
 Chain operations directly on your Source with extension methods~!
 
 ```csharp
-using Akka.Streams.NATS.JetStream;  // For extension methods! ✨
+using Akka.Streams.Nats.JetStream;  // For extension methods! ✨
 
 await Source.From(orders)
     .JsPublish(

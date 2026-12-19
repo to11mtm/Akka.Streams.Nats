@@ -6,7 +6,7 @@ using Akka.Streams.Supervision;
 using Akka.Util;
 using Akka.Util.Internal;
 
-namespace Akka.Streams.NATS.Shared;
+namespace Akka.Streams.Nats.Shared;
 
 /// <summary>
 /// DSL extensions for creating flows and sources with managed async resources ✨

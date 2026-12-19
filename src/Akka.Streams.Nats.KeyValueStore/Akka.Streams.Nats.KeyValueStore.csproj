@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>GlutenFree.Akka.Streams.Nats.KeyValueStore</PackageId>
+    <AssemblyName>GlutenFree.Akka.Streams.Nats.KeyValueStore</AssemblyName>
+    <Description>Akka.Streams sources and flows for the NATS key-value store.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Akka.Streams" Version="$(AkkaVersion)" />
+    <PackageReference Include="NATS.Client.KeyValueStore" Version="$(NatsVersion)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Akka.Streams.Nats.Shared\Akka.Streams.Nats.Shared.csproj" />
+  </ItemGroup>
+
+</Project>

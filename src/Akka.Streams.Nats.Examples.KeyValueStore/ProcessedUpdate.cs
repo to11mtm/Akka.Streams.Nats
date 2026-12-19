@@ -1,6 +1,6 @@
 ﻿using NATS.Client.KeyValueStore;
 
-namespace Akka.Streams.NATS.Examples.KeyValueStore;
+namespace Akka.Streams.Nats.Examples.KeyValueStore;
 
 /// <summary>
 /// The result of processing a KV update through our pipeline! 🌸

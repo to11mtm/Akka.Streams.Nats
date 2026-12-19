@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet build Akka.Streams.Nats.sln -c Release
+      # The tests start NATS containers, so they need Docker. ubuntu-latest has it.
+      - run: dotnet test Akka.Streams.Nats.Tests -c Release --no-build
+      - run: dotnet pack Akka.Streams.Nats.sln -c Release --no-build -o ../artifacts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: artifacts
