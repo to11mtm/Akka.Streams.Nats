@@ -132,7 +132,7 @@ Creates a Source that continuously consumes messages from a JetStream consumer.
 - `jsOpts` - Optional JetStream context options
 - `cancellationToken` - Optional cancellation token
 
-**Returns:** `Source<INatsJSMsg<T>, NotUsed>`
+**Returns:** `Source<INatsJSMsg<T>, ISourceControl>`
 
 **Note:** You must explicitly acknowledge messages using `msg.AckAsync()` or other ack methods! (◕‿◕)♡
 
@@ -150,7 +150,7 @@ Creates a Source that fetches a specific number of messages and completes.
 - `jsOpts` - Optional JetStream context options
 - `cancellationToken` - Optional cancellation token
 
-**Returns:** `Source<INatsJSMsg<T>, NotUsed>`
+**Returns:** `Source<INatsJSMsg<T>, ISourceControl>`
 
 **Perfect for batch processing!** uwu~
 
@@ -167,7 +167,7 @@ Creates a Source that fetches the next single message and completes.
 - `jsOpts` - Optional JetStream context options
 - `cancellationToken` - Optional cancellation token
 
-**Returns:** `Source<INatsJSMsg<T>, NotUsed>`
+**Returns:** `Source<INatsJSMsg<T>, ISourceControl>`
 
 **Can be combined with Source.Repeat for polling patterns!** ✨
 

@@ -73,7 +73,7 @@ public class IdleCancellationTests(NatsJetStreamDockerFixture fixture)
             Fetch<string>(_connection, _stream, "worker", maxMsgs: 10, cancellationToken: token));
     }
 
-    private async Task CancelTokenWhileIdleAsync<T>(Func<CancellationToken, Source<T, NotUsed>> createSource)
+    private async Task CancelTokenWhileIdleAsync<T>(Func<CancellationToken, Source<T, ISourceControl>> createSource)
     {
         using var cts = new CancellationTokenSource();
         var done = createSource(cts.Token).RunWith(Sink.Ignore<T>(), _system.Materializer());
@@ -85,7 +85,7 @@ public class IdleCancellationTests(NatsJetStreamDockerFixture fixture)
         await WaitForPullsAsync(waiting: false);
     }
 
-    private async Task CancelWhileIdleAsync<T>(Source<T, NotUsed> source)
+    private async Task CancelWhileIdleAsync<T>(Source<T, ISourceControl> source)
     {
         var (killSwitch, done) = source
             .ViaMaterialized(KillSwitches.Single<T>(), Keep.Right)

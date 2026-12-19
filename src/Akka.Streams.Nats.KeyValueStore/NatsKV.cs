@@ -87,7 +87,7 @@ public sealed record KvRetryContext<TIn, TMsg>
 /// </summary>
 /// <remarks>
 /// CopilotNotes: This provides Source factories for watching NATS KV store keys.
-/// Uses UnfoldResourceAsync for proper lifecycle management of the watch subscription.
+/// The watch on the server is dropped when the stream stops.
 /// Supports both single key and multi-key watching! (◕‿◕)♡
 /// </remarks>
 public static class NatsKVDsl
@@ -104,6 +104,7 @@ public static class NatsKVDsl
     /// <param name="watchOpts">Optional watch options for history and stuff~! 🎀</param>
     /// <param name="jsOpts">Optional JetStream options! 🌸</param>
     /// <param name="kvOpts">Optional KeyValue store options! ✨</param>
+    /// <param name="unreadable">What to do with an entry whose value cannot be deserialized.</param>
     /// <param name="cancellationToken">Optional cancellation token to stop watching! (◕‿◕)♡</param>
     /// <returns>A Source that emits KV entries when the key changes! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
     /// <example>
@@ -111,7 +112,7 @@ public static class NatsKVDsl
     /// source.RunForeach(entry => Console.WriteLine($"Settings updated: {entry.Value}"), materializer);
     /// </example>
     /// <remarks>
-    /// CopilotNotes: Uses UnfoldResourceAsync to manage the watch lifecycle.
+    /// The watch on the server is dropped when the stream stops.
     /// The watch is created, entries are pulled from the async enumerable, and cleanup happens automatically! ✨
     /// </remarks>
     public static Source<NatsKVEntry<T>, NotUsed> WatchKey<T>(
@@ -122,6 +123,7 @@ public static class NatsKVDsl
         NatsKVWatchOpts? watchOpts = null,
         NatsJSOpts? jsOpts = null,
         NatsKVOpts? kvOpts = null,
+        UnreadablePayload unreadable = UnreadablePayload.Fail,
         CancellationToken cancellationToken = default)
     {
         return AsyncEnumerableSource.Create(async stop =>
@@ -130,7 +132,9 @@ public static class NatsKVDsl
             var kvContext = kvOpts == null ? new NatsKVContext(jsContext) : new NatsKVContext(jsContext, kvOpts);
             var store = await kvContext.GetStoreAsync(storeName, stop);
             return store.WatchAsync(key, serializer, watchOpts, stop);
-        }, cancellationToken);
+        }, cancellationToken)
+            .MapMaterializedValue(_ => NotUsed.Instance)
+            .HandleUnreadable(unreadable, entry => entry.Error);
     }
 
     /// <summary>
@@ -145,6 +149,7 @@ public static class NatsKVDsl
     /// <param name="watchOpts">Optional watch options for history and stuff~! 🎀</param>
     /// <param name="jsOpts">Optional JetStream options! 🌸</param>
     /// <param name="kvOpts">Optional KeyValue store options! ✨</param>
+    /// <param name="unreadable">What to do with an entry whose value cannot be deserialized.</param>
     /// <param name="cancellationToken">Optional cancellation token to stop watching! (◕‿◕)♡</param>
     /// <returns>A Source that emits KV entries when any watched key changes! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
     /// <example>
@@ -164,6 +169,7 @@ public static class NatsKVDsl
         NatsKVWatchOpts? watchOpts = null,
         NatsJSOpts? jsOpts = null,
         NatsKVOpts? kvOpts = null,
+        UnreadablePayload unreadable = UnreadablePayload.Fail,
         CancellationToken cancellationToken = default)
     {
         return AsyncEnumerableSource.Create(async stop =>
@@ -172,7 +178,9 @@ public static class NatsKVDsl
             var kvContext = kvOpts == null ? new NatsKVContext(jsContext) : new NatsKVContext(jsContext, kvOpts);
             var store = await kvContext.GetStoreAsync(storeName, stop);
             return store.WatchAsync(keys, serializer, watchOpts, stop);
-        }, cancellationToken);
+        }, cancellationToken)
+            .MapMaterializedValue(_ => NotUsed.Instance)
+            .HandleUnreadable(unreadable, entry => entry.Error);
     }
 
     /// <summary>
@@ -187,6 +195,7 @@ public static class NatsKVDsl
     /// <param name="watchOpts">Optional watch options for history and stuff~! 🎀</param>
     /// <param name="jsOpts">Optional JetStream options! 🌸</param>
     /// <param name="kvOpts">Optional KeyValue store options! ✨</param>
+    /// <param name="unreadable">What to do with an entry whose value cannot be deserialized.</param>
     /// <param name="cancellationToken">Optional cancellation token to stop watching! (◕‿◕)♡</param>
     /// <returns>A Source that emits KV entries for all matching keys! (ﾉ◕ヮ◕)ﾉ*:・ﾟ✧</returns>
     /// <example>
@@ -208,11 +217,12 @@ public static class NatsKVDsl
         NatsKVWatchOpts? watchOpts = null,
         NatsJSOpts? jsOpts = null,
         NatsKVOpts? kvOpts = null,
+        UnreadablePayload unreadable = UnreadablePayload.Fail,
         CancellationToken cancellationToken = default)
     {
         // Use the single-key watch with the pattern!
         // NATS KV WatchAsync supports wildcards in the key parameter~! ✨
-        return WatchKey(connection, storeName, keyPattern, serializer, watchOpts, jsOpts, kvOpts, cancellationToken);
+        return WatchKey(connection, storeName, keyPattern, serializer, watchOpts, jsOpts, kvOpts, unreadable, cancellationToken);
     }
 
     /// <summary>

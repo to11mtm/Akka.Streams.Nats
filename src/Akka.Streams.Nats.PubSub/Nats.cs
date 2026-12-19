@@ -1,6 +1,5 @@
 using Akka.Streams.Dsl;
 using Akka.Streams.Nats.Shared;
-using Akka.Util;
 using NATS.Client.Core;
 
 namespace Akka.Streams.Nats.PubSub;
@@ -13,7 +12,7 @@ namespace Akka.Streams.Nats.PubSub;
 /// CopilotNotes: This is the main entry point for users. Provides a fluent API similar to
 /// Akka.Streams.Dsl pattern. All methods return standard Akka.Streams Source/Sink/Flow types.
 /// </remarks>
-public static class NatsDsl
+public static partial class NatsDsl
 {
     /// <summary>
     /// Creates a Source that subscribes to NATS messages~! 📬✨
@@ -24,6 +23,12 @@ public static class NatsDsl
     /// <param name="subject">The subject pattern to subscribe to (supports wildcards!) uwu</param>
     /// <param name="queueGroup">Optional queue group for load balancing! Multiple subscribers with the same queue group share messages! 🎯</param>
     /// <param name="opts">Optional subscription options for extra control~! 🎀</param>
+    /// <param name="unreadable">What to do with a message whose payload cannot be deserialized.</param>
+    /// <param name="failOnDroppedMessages">
+    /// When true, the stream fails with <see cref="NatsMessagesDroppedException"/> after it lost messages because it was
+    /// too slow. NATS does not slow down the publisher: once the buffer of the subscription is full, new messages are
+    /// dropped. Set its size in <c>opts</c> or with <c>NatsOpts.SubPendingChannelCapacity</c>.
+    /// </param>
     /// <returns>A Source that emits NATS messages! ヾ(≧▽≦*)o</returns>
     /// <example>
     /// // Regular subscription
@@ -34,7 +39,7 @@ public static class NatsDsl
     /// source.RunForeach(msg => Console.WriteLine(msg.Data), materializer);
     /// </example>
     /// <remarks>
-    /// CopilotNotes: Uses UnfoldResourceAsync for proper resource lifecycle management.
+    /// The subscription lives exactly as long as the stream.
     /// The subscription is created, messages are pulled, and cleanup happens automatically! ✨
     /// Queue groups enable load balancing - NATS will distribute messages across all subscribers in the group! (◕‿◕)♡
     /// </remarks>
@@ -42,46 +47,15 @@ public static class NatsDsl
         INatsConnection connection,
         string subject,
         string? queueGroup = null,
-        NatsSubOpts? opts = null)
+        NatsSubOpts? opts = null,
+        UnreadablePayload unreadable = UnreadablePayload.Fail,
+        bool failOnDroppedMessages = false)
     {
-        return Source.UnfoldResourceAsync<NatsMsg<T>, INatsSub<T>>(
-            // Create: Establish the NATS subscription~! ✨
-            create: async () =>
-            {
-                var subscription = await connection.SubscribeCoreAsync<T>(
-                    subject,
-                    queueGroup: queueGroup,
-                    opts: opts);
-                
-                return subscription;
-            },
-            // Read: Pull the next message directly from the channel! (◕‿◕)♡
-            read: async subscription =>
-            {
-                // Try to read from the channel - returns true if a message is available! uwu~
-                if (subscription.Msgs.TryRead(out var msg))
-                {
-                    return Option<NatsMsg<T>>.Create(msg);
-                }
-                
-                // Wait for a message to be available, then read it! ✨
-                if (await subscription.Msgs.WaitToReadAsync())
-                {
-                    if (subscription.Msgs.TryRead(out msg))
-                    {
-                        return Option<NatsMsg<T>>.Create(msg);
-                    }
-                }
-                
-                // Channel is completed, no more messages! (｡•̀ᴗ-)
-                return Option<NatsMsg<T>>.None;
-            },
-            // Close: Clean up the subscription when we're done! 🧹✨
-            close: async subscription =>
-            {
-                await subscription.DisposeAsync();
-                return Done.Instance;
-            });
+        return Source.UnfoldResourceAsync<NatsMsg<T>, Subscription<T>>(
+                create: () => Subscription<T>.OpenAsync(connection, subject, queueGroup, opts, failOnDroppedMessages),
+                read: subscription => subscription.ReadAsync(),
+                close: subscription => subscription.CloseAsync())
+            .HandleUnreadable(unreadable, message => message.Error);
     }
 
     /// <summary>
@@ -310,6 +284,7 @@ public static class NatsDsl
                 request,
                 replyOpts: requestOpts,
                 cancellationToken: timeoutSource?.Token ?? CancellationToken.None);
+            response.EnsureSuccess();
             return response.Data!;
         });
     }
