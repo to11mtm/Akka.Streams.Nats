@@ -1,5 +1,4 @@
 ﻿using Akka.Actor;
-using Akka.Actor;
 using Akka.Streams.Dsl;
 using Akka.Streams.NATS.JetStream;
 using NATS.Client.Core;
@@ -15,17 +14,17 @@ namespace Akka.Streams.Nats.Tests.JetStream;
 /// Verifies consume, fetch, and next behaviors with a real JetStream instance! uwu
 /// </summary>
 /// <remarks>
-/// CopilotNotes: Uses NatsJetStreamDockerFixture to run NATS with JetStream enabled (port 4223).
+/// CopilotNotes: Uses NatsJetStreamDockerFixture to run NATS with JetStream enabled.
 /// Each test creates its own stream and durable consumer to keep things isolated and reliable! 💪
 /// </remarks>
-public class JetStreamDSLTests : IClassFixture<KeyValueStore.NatsJetStreamDockerFixture>, IAsyncLifetime
+public class JetStreamDSLTests : IClassFixture<NatsJetStreamDockerFixture>, IAsyncLifetime
 {
-    private readonly KeyValueStore.NatsJetStreamDockerFixture _fixture;
+    private readonly NatsJetStreamDockerFixture _fixture;
     private ActorSystem? _system;
     private ActorMaterializer? _materializer;
     private NatsConnection? _connection;
 
-    public JetStreamDSLTests(KeyValueStore.NatsJetStreamDockerFixture fixture)
+    public JetStreamDSLTests(NatsJetStreamDockerFixture fixture)
     {
         _fixture = fixture;
     }
